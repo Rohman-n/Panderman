@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRightIcon, UsersThreeIcon, WhatsappLogoIcon } from "@phosphor-icons/react/ssr";
 import { HeroSearch } from "@/components/hero-search";
-import { getAllItems, getPackages } from "@/lib/data";
+import { getAllItems, getPackages, getSettings } from "@/lib/data";
 import { HERO_PHOTO } from "@/lib/data/mock";
 import { CATEGORY_LABEL, rupiah } from "@/lib/format";
 import { SITE } from "@/lib/site";
@@ -31,9 +31,10 @@ export default function Home() {
 }
 
 async function HomeContent() {
-  const [items, packages] = await Promise.all([
+  const [items, packages, settings] = await Promise.all([
     getAllItems(),
     getPackages(),
+    getSettings(),
   ]);
   const cats = (Object.keys(CATEGORY_LABEL) as Category[]).map((c) => {
     const list = items.filter((i) => i.category === c);
@@ -67,7 +68,7 @@ async function HomeContent() {
       {/* Fakta layanan, satu baris tenang */}
       <section className="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
         <dl className="grid divide-foreground/10 border-y border-foreground/10 sm:grid-cols-3 sm:divide-x">
-          {[["Diantar & dipasang", "Tim kami datang, memasang, dan membongkar."], [`DP ${50}%`, "Sisanya dibayar saat pemasangan."], ["Tanpa deposit", "Cukup unggah foto KTP sekali."]].map(([t, d]) => (
+          {[["Diantar & dipasang", "Tim kami datang, memasang, dan membongkar."], [`DP ${settings.dpPercent}%`, "DP menjadi bagian pembayaran sewa sekaligus jaminan pesanan."], ["Tanpa upload KTP", "Tidak ada deposit terpisah atau upload KTP."]].map(([t, d]) => (
             <div key={t} className="flex items-baseline gap-3 py-5 sm:block sm:px-6 sm:first:pl-0">
               <dt className="font-display text-2xl">{t}</dt>
               <dd className="text-sm text-muted-foreground">{d}</dd>
