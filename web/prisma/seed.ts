@@ -3,7 +3,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "better-auth/crypto";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { items, packages, settings } from "../src/lib/data/mock";
+import { items, settings } from "../src/lib/data/mock";
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL!,
@@ -13,6 +13,8 @@ const prisma = new PrismaClient({ adapter });
 
 async function main() {
   console.log("Memulai proses memasukkan data...");
+  await prisma.package.deleteMany({ where: { orderLines: { none: {} } } });
+  await prisma.item.deleteMany({ where: { slug: { notIn: items.map((item) => item.slug) }, orderLines: { none: {} }, packageItems: { none: {} }, returnDamages: { none: {} } } });
 
   // 1. Memasukkan data barang
   for (const item of items) {
@@ -47,46 +49,7 @@ async function main() {
 
   console.log(`${items.length} barang berhasil diproses.`);
 
-  // 2. Memasukkan data paket dan isi paket
-  for (const pkg of packages) {
-    const contents = pkg.contents.map((content) => ({
-      qty: content.qty,
-      item: {
-        connect: { id: content.itemId },
-      },
-    }));
-
-    await prisma.package.upsert({
-      where: { slug: pkg.slug },
-      update: {
-        name: pkg.name,
-        description: pkg.description,
-        guestCapacity: pkg.guestCapacity,
-        price: pkg.price,
-        image: pkg.image,
-        contents: {
-          deleteMany: {},
-          create: contents,
-        },
-      },
-      create: {
-        id: pkg.id,
-        slug: pkg.slug,
-        name: pkg.name,
-        description: pkg.description,
-        guestCapacity: pkg.guestCapacity,
-        price: pkg.price,
-        image: pkg.image,
-        contents: {
-          create: contents,
-        },
-      },
-    });
-  }
-
-  console.log(`${packages.length} paket berhasil diproses.`);
-
-  // 3. Memasukkan zona pengiriman yang dipakai saat checkout
+  // 2. Memasukkan zona pengiriman yang dipakai saat checkout
   for (const zone of settings.zones) {
     await prisma.deliveryZone.upsert({
       where: { id: zone.id },
@@ -100,7 +63,14 @@ async function main() {
   // 4. Memasukkan pengaturan toko dan rekening contoh jika belum ada
   await prisma.settings.upsert({
     where: { id: "main" },
-    update: {},
+    update: {
+      dpPercent: settings.dpPercent,
+      dpDeadlineHours: settings.dpDeadlineHours,
+      extraDayRate: settings.extraDayRate,
+      minDaysBefore: settings.installWindow.minDaysBefore,
+      maxDaysBefore: settings.installWindow.maxDaysBefore,
+      pickupAddress: settings.pickupAddress,
+    },
     create: {
       id: "main",
       dpPercent: settings.dpPercent,

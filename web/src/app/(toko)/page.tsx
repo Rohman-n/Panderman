@@ -1,8 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRightIcon, UsersThreeIcon, WhatsappLogoIcon } from "@phosphor-icons/react/ssr";
+import { ArrowUpRightIcon, WhatsappLogoIcon } from "@phosphor-icons/react/ssr";
 import { HeroSearch } from "@/components/hero-search";
-import { getAllItems, getPackages } from "@/lib/data";
+import { getAllItems, getSettings } from "@/lib/data";
 import { HERO_PHOTO } from "@/lib/data/mock";
 import { CATEGORY_LABEL, rupiah } from "@/lib/format";
 import { SITE } from "@/lib/site";
@@ -31,15 +31,11 @@ export default function Home() {
 }
 
 async function HomeContent() {
-  const [items, packages] = await Promise.all([
-    getAllItems(),
-    getPackages(),
-  ]);
+  const [items, settings] = await Promise.all([getAllItems(), getSettings()]);
   const cats = (Object.keys(CATEGORY_LABEL) as Category[]).map((c) => {
     const list = items.filter((i) => i.category === c);
     return { c, count: list.length, cover: list[0]?.image, from: Math.min(...list.map((i) => i.price)) };
   });
-  const [big, ...rest] = [packages[1], packages[0], packages[2]];
 
   return (
     <>
@@ -67,7 +63,7 @@ async function HomeContent() {
       {/* Fakta layanan, satu baris tenang */}
       <section className="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
         <dl className="grid divide-foreground/10 border-y border-foreground/10 sm:grid-cols-3 sm:divide-x">
-          {[["Diantar & dipasang", "Tim kami datang, memasang, dan membongkar."], [`DP ${50}%`, "Sisanya dibayar saat pemasangan."], ["Tanpa deposit", "Cukup unggah foto KTP sekali."]].map(([t, d]) => (
+          {[["Diantar & dipasang", "Tim kami datang, memasang, dan membongkar."], [`DP ${settings.dpPercent}%`, "DP menjadi bagian pembayaran sewa sekaligus jaminan pesanan."], ["Tanpa upload KTP", "Tidak ada deposit terpisah atau upload KTP."]].map(([t, d]) => (
             <div key={t} className="flex items-baseline gap-3 py-5 sm:block sm:px-6 sm:first:pl-0">
               <dt className="font-display text-2xl">{t}</dt>
               <dd className="text-sm text-muted-foreground">{d}</dd>
@@ -93,48 +89,6 @@ async function HomeContent() {
               <div className="mt-3 flex items-baseline justify-between gap-3">
                 <p className="font-display text-2xl">{CATEGORY_LABEL[c]}</p>
                 <p className="text-xs text-muted-foreground">{count} pilihan · mulai {rupiah(from)}</p>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* Paket: bento asimetris */}
-      <section className="reveal mx-auto max-w-6xl px-4 pt-28 sm:px-6">
-        <div className="mb-10 max-w-xl space-y-3">
-          <h2 className="font-display text-4xl leading-[1.05] sm:text-5xl">Paket yang sudah <em>dihitung pas</em></h2>
-          <p className="text-muted-foreground">Isi disesuaikan jumlah tamu, harganya lebih ringan daripada sewa satuan.</p>
-        </div>
-        <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:grid-rows-2">
-          <Link href={`/paket/${big.slug}`} className="group relative flex min-h-[460px] flex-col justify-end overflow-hidden rounded-[2rem] bg-pine p-7 text-white lg:row-span-2">
-            {big.image && <Image src={big.image} alt={big.name} fill sizes="(min-width:1024px) 55vw, 100vw" className="object-cover transition-transform duration-[1400ms] ease-(--ease-out-expo) group-hover:scale-[1.03]" />}
-            <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_35%,oklch(0.18_0.04_168/0.9))]" />
-            <div className="relative flex items-end justify-between gap-6">
-              <div className="space-y-2">
-                <p className="inline-flex items-center gap-1.5 text-sm text-white/75"><UsersThreeIcon size={16} /> ±{big.guestCapacity} tamu</p>
-                <h3 className="font-display text-4xl">{big.name}</h3>
-                <p className="max-w-sm text-sm text-white/75">{big.description}</p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-xs text-white/60">per acara</p>
-                <p className="text-xl font-medium tabular">{rupiah(big.price)}</p>
-              </div>
-            </div>
-          </Link>
-          {rest.map((p) => (
-            <Link key={p.id} href={`/paket/${p.slug}`} className="group grid grid-cols-[42%_1fr] overflow-hidden rounded-[2rem] bg-card ring-1 ring-foreground/[0.06] transition-shadow duration-500 hover:shadow-[0_20px_40px_-24px_color-mix(in_oklch,var(--pine)_40%,transparent)]">
-              <div className="relative min-h-52">
-                {p.image && <Image src={p.image} alt={p.name} fill sizes="(min-width:1024px) 20vw, 42vw" className="object-cover transition-transform duration-[1200ms] ease-(--ease-out-expo) group-hover:scale-[1.05]" />}
-              </div>
-              <div className="flex flex-col justify-between gap-4 p-6">
-                <div className="space-y-1.5">
-                  <h3 className="font-display text-3xl">{p.name}</h3>
-                  <p className="text-sm text-muted-foreground">{p.description}</p>
-                </div>
-                <div className="flex items-end justify-between gap-2">
-                  <p className="text-sm text-muted-foreground">±{p.guestCapacity} tamu</p>
-                  <p className="font-medium tabular">{rupiah(p.price)}</p>
-                </div>
               </div>
             </Link>
           ))}

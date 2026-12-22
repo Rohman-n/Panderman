@@ -596,7 +596,7 @@ const itemFormSchema = z.object({
   id: z.string().max(100),
   name: z.string().trim().min(2).max(120),
   category: z.enum(["tenda", "kursi", "meja", "lighting", "dekorasi", "prasmanan"]),
-  unit: z.enum(["unit", "set", "m2"]),
+  unit: z.enum(["unit", "set", "m2", "m"]),
   price: z.number().int().min(0).max(2_000_000_000),
   stock: z.number().int().min(0).max(1_000_000),
   replacementPrice: z.number().int().min(0).max(2_000_000_000),

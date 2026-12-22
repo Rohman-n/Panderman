@@ -23,8 +23,8 @@ import { cn } from "@/lib/utils";
 const MAX_FILE = 2 * 1024 * 1024;
 const FILE_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 
-type StepId = "jadwal" | "alamat" | "jaminan" | "bayar";
-const STEP_LABEL: Record<StepId, string> = { jadwal: "Jadwal & pengiriman", alamat: "Alamat acara", jaminan: "Jaminan KTP", bayar: "Ringkasan & bayar" };
+type StepId = "jadwal" | "alamat" | "bayar";
+const STEP_LABEL: Record<StepId, string> = { jadwal: "Jadwal & pengiriman", alamat: "Alamat acara", bayar: "Ringkasan & bayar" };
 
 function Option({ name, value, checked, onChange, title, desc, icon: Icon }: { name: string; value: string; checked: boolean; onChange: (v: string) => void; title: string; desc: string; icon?: React.ComponentType<{ className?: string }> }) {
   return (
@@ -66,7 +66,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
   const [done, setDone] = useState<{ code: string; orderId: string; price: ReturnType<typeof calculatePrice> }>();
 
   const needsDelivery = hasOther || (hasPrasmanan && prasMode === "antar");
-  const steps = ["jadwal", needsDelivery && "alamat", "jaminan", "bayar"].filter(Boolean) as StepId[];
+  const steps = ["jadwal", needsDelivery && "alamat", "bayar"].filter(Boolean) as StepId[];
   const step = steps[Math.min(stepIdx, steps.length - 1)];
 
   const eventStart = cart.eventStart;
@@ -120,8 +120,8 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
       if (address.text.trim().length < 10) return "Isi alamat lokasi acara dengan lengkap.";
       if (!address.zoneId) return "Pilih zona lokasi acara.";
     }
-    if (step === "jaminan" && customerPhone.trim().length < 8) return "Masukkan nomor WhatsApp yang bisa dihubungi.";
-    if (step === "jaminan" && !identitySaved && !ktp) return "Unggah foto KTP sebagai jaminan.";
+    if (step === "bayar" && customerPhone.trim().length < 8) return "Masukkan nomor WhatsApp yang bisa dihubungi.";
+
     if (step === "bayar" && !agree) return "Centang persetujuan ketentuan sewa.";
   }
 
@@ -167,7 +167,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
       });
       return;
     }
-    if (step === "jaminan" && !identitySaved) {
+    if (false) {
       start(async () => {
         const form = new FormData();
         form.set("ktp", ktp!);
@@ -277,7 +277,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
                     <Option key={z.id} name="zone" value={z.id} checked={address.zoneId === z.id} onChange={(v) => setAddress({ ...address, zoneId: v })} title={z.name} desc={`Ongkir & pasang ${rupiah(z.fee)}`} />
                   ))}
                 </div>
-                <p className="text-xs text-muted-foreground">Ragu zona Anda? Pilih perkiraan terdekat, admin akan mengoreksi saat meninjau.</p>
+                <p className="text-xs text-muted-foreground">Estimasi transport Rp500.000–Rp1.000.000 tergantung jarak. Admin mengonfirmasi biaya akhir saat meninjau pesanan.</p>
               </div>
             </>
           )}

@@ -17,7 +17,7 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   prasmanan: "Alat Prasmanan",
 };
 
-export const UNIT_LABEL: Record<PriceUnit, string> = { unit: "unit", set: "set", m2: "m²" };
+export const UNIT_LABEL: Record<PriceUnit, string> = { unit: "unit", set: "set", m2: "m²", m: "m" };
 
 export const STATUS: Record<OrderStatus, { label: string; tone: "amber" | "blue" | "violet" | "emerald" | "zinc" | "red" }> = {
   menunggu_jadwal: { label: "Menunggu Persetujuan Jadwal", tone: "amber" },

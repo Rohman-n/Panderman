@@ -8,7 +8,7 @@ import { DateRangeField } from "@/components/date-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CATEGORY_LABEL } from "@/lib/format";
 
-const OPTIONS = [{ value: "semua", label: "Semua kebutuhan" }, { value: "paket", label: "Paket hajatan" }, ...Object.entries(CATEGORY_LABEL).map(([value, label]) => ({ value, label }))];
+const OPTIONS = [{ value: "semua", label: "Semua kebutuhan" }, ...Object.entries(CATEGORY_LABEL).map(([value, label]) => ({ value, label }))];
 
 /** Bar pemesanan kaca di atas foto hero: tanggal dulu, baru barang. */
 export function HeroSearch() {
@@ -23,8 +23,7 @@ export function HeroSearch() {
     const q = new URLSearchParams();
     if (range.from) q.set("mulai", range.from);
     if (range.to) q.set("selesai", range.to);
-    if (cat === "paket") q.set("jenis", "paket");
-    else if (cat !== "semua") q.set("kategori", cat);
+    if (cat !== "semua") q.set("kategori", cat);
     router.push(`/katalog?${q}`);
   }
 

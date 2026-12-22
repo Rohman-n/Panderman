@@ -2,7 +2,7 @@
 // supaya lib/data/* tinggal diganti query DB tanpa ubah UI.
 
 export type Category = "tenda" | "kursi" | "meja" | "lighting" | "dekorasi" | "prasmanan";
-export type PriceUnit = "unit" | "set" | "m2";
+export type PriceUnit = "unit" | "set" | "m2" | "m";
 
 /** Tanggal selalu string ISO "YYYY-MM-DD" (tanpa jam) */
 export type ISODate = string;

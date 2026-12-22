@@ -1,12 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { HandbagSimpleIcon } from "@phosphor-icons/react/ssr";
 import { useCart } from "@/components/cart-provider";
-import { Logo } from "@/components/shared";
 import { ThemeSwitch } from "@/components/theme";
 import { buttonVariants } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
@@ -15,7 +15,6 @@ import { cn } from "@/lib/utils";
 
 const NAV = [
   { href: "/katalog", label: "Katalog" },
-  { href: "/katalog?jenis=paket", label: "Paket" },
   { href: "/#cara-pesan", label: "Cara pesan" },
   { href: "/pesanan", label: "Pesanan saya" },
 ];
@@ -124,7 +123,7 @@ export function SiteHeader() {
   return (
     <header className="sticky top-3 z-40 px-3 sm:top-4 sm:px-6">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 rounded-full bg-card/80 pr-2 pl-5 shadow-[0_10px_30px_-18px_color-mix(in_oklch,var(--pine)_45%,transparent)] ring-1 ring-foreground/[0.07] backdrop-blur-xl">
-        <Logo />
+        <Link href="/" aria-label="CV Panderman Mitra Mandiri"><Image src="/panderman-mitra-logo.png" alt="CV. Panderman Mitra Mandiri" width={1600} height={555} priority className="h-9 w-auto max-w-[138px] rounded-sm object-contain sm:max-w-[180px]" /></Link>
         <nav className="ml-4 hidden items-center gap-0.5 md:flex">
           <Suspense fallback={<NavList path="" />}><ActiveNav /></Suspense>
         </nav>
@@ -173,7 +172,7 @@ export function SiteFooter() {
     <footer className="mt-32 border-t border-foreground/10">
       <div className="mx-auto grid max-w-6xl gap-12 px-4 pt-16 pb-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
         <div className="space-y-5">
-          <Logo />
+          <Link href="/" aria-label="CV Panderman Mitra Mandiri"><Image src="/panderman-mitra-logo.png" alt="CV. Panderman Mitra Mandiri" width={800} height={278} className="h-auto max-h-16 w-auto max-w-full rounded bg-white p-1 object-contain" /></Link>
           <p className="max-w-sm font-display text-2xl leading-snug">Tenda berdiri sebelum tamu datang, dibongkar sesudah tamu pulang.</p>
         </div>
         <div className="space-y-3 text-sm">
@@ -182,13 +181,12 @@ export function SiteFooter() {
             <li><Link className="hover:underline" href="/katalog?kategori=tenda">Tenda</Link></li>
             <li><Link className="hover:underline" href="/katalog?kategori=kursi">Kursi & meja</Link></li>
             <li><Link className="hover:underline" href="/katalog?kategori=prasmanan">Alat prasmanan</Link></li>
-            <li><Link className="hover:underline" href="/katalog?jenis=paket">Paket hajatan</Link></li>
           </ul>
         </div>
         <div className="space-y-3 text-sm">
           <p className="text-muted-foreground">Gudang</p>
           <address className="space-y-2 not-italic">
-            <p>Jl. Panderman No. 12, Batu</p>
+            <p>Jl. Gondorejo No. 1443, Oro-Oro Ombo, Batu</p>
             <p>WhatsApp {SITE.phone}</p>
             <p>Setiap hari, 07.00 sampai 20.00</p>
           </address>

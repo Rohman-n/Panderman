@@ -29,6 +29,7 @@ enum PriceUnit {
   unit
   set
   m2
+  m
 }
 
 enum OrderStatus {

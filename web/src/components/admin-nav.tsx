@@ -15,7 +15,6 @@ const NAV = [
   { href: "/admin/pesanan", label: "Pesanan" },
   { href: "/admin/jadwal", label: "Jadwal" },
   { href: "/admin/barang", label: "Barang" },
-  { href: "/admin/paket", label: "Paket" },
   { href: "/admin/pengaturan", label: "Tarif" },
   { href: "/admin/laporan", label: "Laporan" },
 ];
