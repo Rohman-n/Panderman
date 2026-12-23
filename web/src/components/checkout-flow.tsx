@@ -166,11 +166,6 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
       return;
     }
     setStepIdx((i) => i + 1);
-        setError(undefined);
-      });
-      return;
-    }
-    setStepIdx((i) => i + 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
