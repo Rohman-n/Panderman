@@ -65,7 +65,7 @@ async function Content({ params, searchParams }: PageProps<"/barang/[slug]">) {
               {selfPickup ? <StorefrontIcon size={20} className="shrink-0 text-primary" /> : <TruckIcon size={20} className="shrink-0 text-primary" />}
               <span>{selfPickup ? <>Bisa <b className="font-medium">diantar</b> atau <b className="font-medium">diambil sendiri</b> di {settings.pickupAddress}.</> : <>Diantar dan dipasang tim kami. Ongkir sesuai zona, mulai {rupiah(settings.zones[0].fee)}.</>}</span>
             </li>
-            <li className="flex gap-3"><ShieldCheckIcon size={20} className="shrink-0 text-primary" /><span>DP menjadi bagian pembayaran sewa sekaligus jaminan pesanan. Denda kerusakan atau kehilangan dihitung sesuai harga barang.</span></li>
+            <li className="flex gap-3"><ShieldCheckIcon size={20} className="shrink-0 text-primary" /><span>Tanpa deposit, cukup foto KTP. Denda hanya bila rusak atau hilang, sesuai harga barang.</span></li>
           </ul>
         </div>
       </div>

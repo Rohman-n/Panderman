@@ -23,8 +23,8 @@ import { cn } from "@/lib/utils";
 const MAX_FILE = 2 * 1024 * 1024;
 const FILE_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 
-type StepId = "jadwal" | "alamat" | "bayar";
-const STEP_LABEL: Record<StepId, string> = { jadwal: "Jadwal & pengiriman", alamat: "Alamat acara", bayar: "Ringkasan & bayar" };
+type StepId = "jadwal" | "alamat" | "kontak" | "bayar";
+const STEP_LABEL: Record<StepId, string> = { jadwal: "Jadwal & pengiriman", alamat: "Alamat acara", kontak: "Kontak penyewa", bayar: "Ringkasan & bayar" };
 
 function Option({ name, value, checked, onChange, title, desc, icon: Icon }: { name: string; value: string; checked: boolean; onChange: (v: string) => void; title: string; desc: string; icon?: React.ComponentType<{ className?: string }> }) {
   return (
@@ -42,7 +42,7 @@ function Option({ name, value, checked, onChange, title, desc, icon: Icon }: { n
   );
 }
 
-export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdentityDocument }: { items: Item[]; packages: Package[]; settings: Settings; lockedDates: ISODate[]; hasIdentityDocument: boolean }) {
+export function CheckoutFlow({ items, packages, settings, lockedDates }: { items: Item[]; packages: Package[]; settings: Settings; lockedDates: ISODate[] }) {
   const cart = useCart();
   const lines = resolveCart(cart.lines, items, packages);
   const hasTent = lines.some((l) => l.hasTent);
@@ -56,7 +56,6 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
   const [customerPhone, setCustomerPhone] = useState("");
   const [address, setAddress] = useState({ text: "", note: "", zoneId: "" });
   const [ktp, setKtp] = useState<File>();
-  const [identitySaved, setIdentitySaved] = useState(hasIdentityDocument);
   const [scheme, setScheme] = useState<PaymentScheme>("dp");
   const [method, setMethod] = useState<PaymentMethod>("transfer");
   const [agree, setAgree] = useState(false);
@@ -66,7 +65,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
   const [done, setDone] = useState<{ code: string; orderId: string; price: ReturnType<typeof calculatePrice> }>();
 
   const needsDelivery = hasOther || (hasPrasmanan && prasMode === "antar");
-  const steps = ["jadwal", needsDelivery && "alamat", "bayar"].filter(Boolean) as StepId[];
+  const steps = ["jadwal", needsDelivery && "alamat", "kontak", "bayar"].filter(Boolean) as StepId[];
   const step = steps[Math.min(stepIdx, steps.length - 1)];
 
   const eventStart = cart.eventStart;
@@ -120,7 +119,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
       if (address.text.trim().length < 10) return "Isi alamat lokasi acara dengan lengkap.";
       if (!address.zoneId) return "Pilih zona lokasi acara.";
     }
-    if (step === "bayar" && customerPhone.trim().length < 8) return "Masukkan nomor WhatsApp yang bisa dihubungi.";
+    if (step === "kontak" && customerPhone.trim().length < 8) return "Masukkan nomor WhatsApp yang bisa dihubungi.";
 
     if (step === "bayar" && !agree) return "Centang persetujuan ketentuan sewa.";
   }
@@ -282,7 +281,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
             </>
           )}
 
-          {false && (
+          {step === "kontak" && (
             <>
               <div className="space-y-2">
                 <Label htmlFor="customer-phone">Nomor WhatsApp</Label>
@@ -291,31 +290,8 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
               </div>
               <div className="flex gap-3 rounded-2xl bg-secondary p-4 text-sm text-muted-foreground">
                 <Info className="size-5 shrink-0" />
-                <p>Tanpa deposit uang. Foto KTP hanya dilihat oleh admin dan disimpan di akun Anda untuk pesanan berikutnya.</p>
+                <p>DP menjadi bagian dari pembayaran sewa sekaligus jaminan pesanan. Tidak ada deposit terpisah atau upload KTP.</p>
               </div>
-              {identitySaved ? (
-                <div className="flex items-center gap-3 rounded-xl border bg-secondary p-4 text-sm"><CircleCheck className="size-5 text-emerald-700" /><span>Foto KTP sudah tersimpan secara privat di akun Anda.</span></div>
-              ) : ktp ? (
-                <div className="flex items-center gap-4 rounded-xl border p-4">
-                  <span className="grid size-12 place-items-center rounded-lg bg-janur text-janur-foreground"><FileText className="size-5" /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{ktp.name}</p>
-                    <p className="text-xs text-muted-foreground">{(ktp.size / 1024).toFixed(0)} KB · siap diunggah</p>
-                  </div>
-                  <Button variant="ghost" size="icon" onClick={() => setKtp(undefined)} aria-label="Hapus file"><X /></Button>
-                </div>
-              ) : (
-                <label
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => { e.preventDefault(); pickFile(e.dataTransfer.files[0]); }}
-                  className="flex cursor-pointer flex-col items-center gap-3 kawung rounded-[1.75rem] border border-dashed border-primary/25 text-pine px-6 py-12 text-center transition hover:border-primary/40 hover:bg-accent/30"
-                >
-                  <span className="grid size-12 place-items-center rounded-full bg-janur text-janur-foreground"><Upload className="size-5" /></span>
-                  <span className="text-sm"><span className="font-medium text-primary">Pilih file</span> atau seret ke sini</span>
-                  <span className="text-xs text-muted-foreground">JPG, PNG, atau PDF · maks. 2 MB</span>
-                  <input type="file" accept=".jpg,.jpeg,.png,.pdf" className="sr-only" onChange={(e) => pickFile(e.target.files?.[0])} />
-                </label>
-              )}
             </>
           )}
 
