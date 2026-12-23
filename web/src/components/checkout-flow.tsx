@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, CheckIcon as Check, SealCheckIcon as CircleCheck, FileTextIcon as FileText, InfoIcon as Info, SpinnerGapIcon as Loader2, StorefrontIcon as Store, TruckIcon as Truck, UploadSimpleIcon as Upload, XIcon as X } from "@phosphor-icons/react/ssr";
 import { toast } from "sonner";
-import { checkAvailability, saveIdentityDocument, submitOrder } from "@/app/actions";
+import { checkAvailability, submitOrder } from "@/app/actions";
 import { useCart } from "@/components/cart-provider";
 import { DateField } from "@/components/date-field";
 import { ItemImage } from "@/components/shared";
@@ -19,9 +19,6 @@ import { rupiah, tanggal, tanggalPendek } from "@/lib/format";
 import { calculatePrice } from "@/lib/pricing";
 import type { ISODate, Item, Package, PaymentMethod, PaymentScheme, PrasmananMode, Settings } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const MAX_FILE = 2 * 1024 * 1024;
-const FILE_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 
 type StepId = "jadwal" | "alamat" | "kontak" | "bayar";
 const STEP_LABEL: Record<StepId, string> = { jadwal: "Jadwal & pengiriman", alamat: "Alamat acara", kontak: "Kontak penyewa", bayar: "Ringkasan & bayar" };
@@ -166,17 +163,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
       });
       return;
     }
-    if (false) {
-      start(async () => {
-        const form = new FormData();
-        form.set("ktp", ktp!);
-        const saved = await saveIdentityDocument(form);
-        if (!saved.ok) {
-          setError(saved.error);
-          return;
-        }
-        setIdentitySaved(true);
-        setStepIdx((i) => i + 1);
+    setStepIdx((i) => i + 1);
         setError(undefined);
       });
       return;
