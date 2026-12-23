@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, CheckIcon as Check, SealCheckIcon as CircleCheck, FileTextIcon as FileText, InfoIcon as Info, SpinnerGapIcon as Loader2, StorefrontIcon as Store, TruckIcon as Truck, UploadSimpleIcon as Upload, XIcon as X } from "@phosphor-icons/react/ssr";
-import { toast } from "sonner";
-import { checkAvailability, saveIdentityDocument, submitOrder } from "@/app/actions";
+import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, CheckIcon as Check, SealCheckIcon as CircleCheck, InfoIcon as Info, SpinnerGapIcon as Loader2, StorefrontIcon as Store, TruckIcon as Truck } from "@phosphor-icons/react/ssr";
+import { checkAvailability, submitOrder } from "@/app/actions";
 import { useCart } from "@/components/cart-provider";
 import { DateField } from "@/components/date-field";
 import { ItemImage } from "@/components/shared";
@@ -20,11 +19,8 @@ import { calculatePrice } from "@/lib/pricing";
 import type { ISODate, Item, Package, PaymentMethod, PaymentScheme, PrasmananMode, Settings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const MAX_FILE = 2 * 1024 * 1024;
-const FILE_TYPES = ["image/jpeg", "image/png", "application/pdf"];
-
-type StepId = "jadwal" | "alamat" | "bayar";
-const STEP_LABEL: Record<StepId, string> = { jadwal: "Jadwal & pengiriman", alamat: "Alamat acara", bayar: "Ringkasan & bayar" };
+type StepId = "jadwal" | "alamat" | "kontak" | "bayar";
+const STEP_LABEL: Record<StepId, string> = { jadwal: "Jadwal & pengiriman", alamat: "Alamat acara", kontak: "Kontak penyewa", bayar: "Ringkasan & bayar" };
 
 function Option({ name, value, checked, onChange, title, desc, icon: Icon }: { name: string; value: string; checked: boolean; onChange: (v: string) => void; title: string; desc: string; icon?: React.ComponentType<{ className?: string }> }) {
   return (
@@ -42,7 +38,7 @@ function Option({ name, value, checked, onChange, title, desc, icon: Icon }: { n
   );
 }
 
-export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdentityDocument }: { items: Item[]; packages: Package[]; settings: Settings; lockedDates: ISODate[]; hasIdentityDocument: boolean }) {
+export function CheckoutFlow({ items, packages, settings, lockedDates }: { items: Item[]; packages: Package[]; settings: Settings; lockedDates: ISODate[] }) {
   const cart = useCart();
   const lines = resolveCart(cart.lines, items, packages);
   const hasTent = lines.some((l) => l.hasTent);
@@ -55,8 +51,6 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
   const [returnDate, setReturnDate] = useState<ISODate>();
   const [customerPhone, setCustomerPhone] = useState("");
   const [address, setAddress] = useState({ text: "", note: "", zoneId: "" });
-  const [ktp, setKtp] = useState<File>();
-  const [identitySaved, setIdentitySaved] = useState(hasIdentityDocument);
   const [scheme, setScheme] = useState<PaymentScheme>("dp");
   const [method, setMethod] = useState<PaymentMethod>("transfer");
   const [agree, setAgree] = useState(false);
@@ -66,7 +60,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
   const [done, setDone] = useState<{ code: string; orderId: string; price: ReturnType<typeof calculatePrice> }>();
 
   const needsDelivery = hasOther || (hasPrasmanan && prasMode === "antar");
-  const steps = ["jadwal", needsDelivery && "alamat", "bayar"].filter(Boolean) as StepId[];
+  const steps = ["jadwal", needsDelivery && "alamat", "kontak", "bayar"].filter(Boolean) as StepId[];
   const step = steps[Math.min(stepIdx, steps.length - 1)];
 
   const eventStart = cart.eventStart;
@@ -120,8 +114,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
       if (address.text.trim().length < 10) return "Isi alamat lokasi acara dengan lengkap.";
       if (!address.zoneId) return "Pilih zona lokasi acara.";
     }
-    if (step === "bayar" && customerPhone.trim().length < 8) return "Masukkan nomor WhatsApp yang bisa dihubungi.";
-
+    if (step === "kontak" && customerPhone.trim().length < 8) return "Masukkan nomor WhatsApp yang bisa dihubungi.";
     if (step === "bayar" && !agree) return "Centang persetujuan ketentuan sewa.";
   }
 
@@ -167,31 +160,8 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
       });
       return;
     }
-    if (false) {
-      start(async () => {
-        const form = new FormData();
-        form.set("ktp", ktp!);
-        const saved = await saveIdentityDocument(form);
-        if (!saved.ok) {
-          setError(saved.error);
-          return;
-        }
-        setIdentitySaved(true);
-        setStepIdx((i) => i + 1);
-        setError(undefined);
-      });
-      return;
-    }
     setStepIdx((i) => i + 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function pickFile(f?: File) {
-    if (!f) return;
-    if (!FILE_TYPES.includes(f.type)) return toast.error("Format harus JPG, PNG, atau PDF.");
-    if (f.size > MAX_FILE) return toast.error("Ukuran file maksimal 2 MB.");
-    setKtp(f);
-    setError(undefined);
   }
 
   return (
@@ -278,6 +248,20 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
                   ))}
                 </div>
                 <p className="text-xs text-muted-foreground">Estimasi transport Rp500.000–Rp1.000.000 tergantung jarak. Admin mengonfirmasi biaya akhir saat meninjau pesanan.</p>
+              </div>
+            </>
+          )}
+
+          {step === "kontak" && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="customer-phone">Nomor WhatsApp</Label>
+                <Input id="customer-phone" type="tel" autoComplete="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="08xxxxxxxxxx" />
+                <p className="text-xs text-muted-foreground">Nomor ini dipakai admin untuk menghubungi Anda tentang pesanan.</p>
+              </div>
+              <div className="flex gap-3 rounded-2xl bg-secondary p-4 text-sm text-muted-foreground">
+                <Info className="size-5 shrink-0" />
+                <p>DP menjadi bagian dari pembayaran sewa sekaligus jaminan pesanan. Tidak ada deposit terpisah atau upload KTP.</p>
               </div>
             </>
           )}
