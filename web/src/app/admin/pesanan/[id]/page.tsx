@@ -78,7 +78,6 @@ async function Content({ params }: PageProps<"/admin/pesanan/[id]">) {
               <p className="font-medium">{order.customer.name}</p>
               <a href={`https://wa.me/62${order.customer.phone.slice(1)}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-primary hover:underline"><Phone className="size-4" />{order.customer.phone}</a>
               {order.address && <p className="flex gap-2"><MapPin className="size-4 shrink-0 text-muted-foreground" /><span>{order.address.text}{order.address.note && <span className="block text-muted-foreground">{order.address.note}</span>}<span className="block text-muted-foreground">{s.zone?.name}</span></span></p>}
-
             </div>
           </Card>
           <Card title="Jadwal"><ScheduleList order={order} /></Card>
