@@ -23,8 +23,8 @@ import { cn } from "@/lib/utils";
 const MAX_FILE = 2 * 1024 * 1024;
 const FILE_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 
-type StepId = "jadwal" | "alamat" | "bayar";
-const STEP_LABEL: Record<StepId, string> = { jadwal: "Jadwal & pengiriman", alamat: "Alamat acara", bayar: "Ringkasan & bayar" };
+type StepId = "jadwal" | "alamat" | "kontak" | "bayar";
+const STEP_LABEL: Record<StepId, string> = { jadwal: "Jadwal & pengiriman", alamat: "Alamat acara", kontak: "Kontak penyewa", bayar: "Ringkasan & bayar" };
 
 function Option({ name, value, checked, onChange, title, desc, icon: Icon }: { name: string; value: string; checked: boolean; onChange: (v: string) => void; title: string; desc: string; icon?: React.ComponentType<{ className?: string }> }) {
   return (
@@ -64,7 +64,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
   const [done, setDone] = useState<{ code: string; orderId: string; price: ReturnType<typeof calculatePrice> }>();
 
   const needsDelivery = hasOther || (hasPrasmanan && prasMode === "antar");
-  const steps = ["jadwal", needsDelivery && "alamat", "bayar"].filter(Boolean) as StepId[];
+  const steps = ["jadwal", needsDelivery && "alamat", "kontak", "bayar"].filter(Boolean) as StepId[];
   const step = steps[Math.min(stepIdx, steps.length - 1)];
 
   const eventStart = cart.eventStart;
