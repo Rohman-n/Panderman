@@ -282,7 +282,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
             </>
           )}
 
-          {step === "jaminan" && (
+          {false && (
             <>
               <div className="space-y-2">
                 <Label htmlFor="customer-phone">Nomor WhatsApp</Label>
