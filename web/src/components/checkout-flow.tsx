@@ -282,43 +282,6 @@ export function CheckoutFlow({ items, packages, settings, lockedDates, hasIdenti
             </>
           )}
 
-          {false && (
-            <>
-              <div className="space-y-2">
-                <Label htmlFor="customer-phone">Nomor WhatsApp</Label>
-                <Input id="customer-phone" type="tel" autoComplete="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="08xxxxxxxxxx" />
-                <p className="text-xs text-muted-foreground">Nomor ini dipakai admin untuk menghubungi Anda tentang pesanan.</p>
-              </div>
-              <div className="flex gap-3 rounded-2xl bg-secondary p-4 text-sm text-muted-foreground">
-                <Info className="size-5 shrink-0" />
-                <p>Tanpa deposit uang. Foto KTP hanya dilihat oleh admin dan disimpan di akun Anda untuk pesanan berikutnya.</p>
-              </div>
-              {identitySaved ? (
-                <div className="flex items-center gap-3 rounded-xl border bg-secondary p-4 text-sm"><CircleCheck className="size-5 text-emerald-700" /><span>Foto KTP sudah tersimpan secara privat di akun Anda.</span></div>
-              ) : ktp ? (
-                <div className="flex items-center gap-4 rounded-xl border p-4">
-                  <span className="grid size-12 place-items-center rounded-lg bg-janur text-janur-foreground"><FileText className="size-5" /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{ktp.name}</p>
-                    <p className="text-xs text-muted-foreground">{(ktp.size / 1024).toFixed(0)} KB · siap diunggah</p>
-                  </div>
-                  <Button variant="ghost" size="icon" onClick={() => setKtp(undefined)} aria-label="Hapus file"><X /></Button>
-                </div>
-              ) : (
-                <label
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => { e.preventDefault(); pickFile(e.dataTransfer.files[0]); }}
-                  className="flex cursor-pointer flex-col items-center gap-3 kawung rounded-[1.75rem] border border-dashed border-primary/25 text-pine px-6 py-12 text-center transition hover:border-primary/40 hover:bg-accent/30"
-                >
-                  <span className="grid size-12 place-items-center rounded-full bg-janur text-janur-foreground"><Upload className="size-5" /></span>
-                  <span className="text-sm"><span className="font-medium text-primary">Pilih file</span> atau seret ke sini</span>
-                  <span className="text-xs text-muted-foreground">JPG, PNG, atau PDF · maks. 2 MB</span>
-                  <input type="file" accept=".jpg,.jpeg,.png,.pdf" className="sr-only" onChange={(e) => pickFile(e.target.files?.[0])} />
-                </label>
-              )}
-            </>
-          )}
-
           {step === "bayar" && (
             <>
               <div className="space-y-3">
