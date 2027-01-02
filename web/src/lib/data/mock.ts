@@ -1,8 +1,8 @@
-import type { Item, Order, Package, Settings } from "../types";
+import type { AdminItem, Order, Package, Settings } from "../types";
 
 // Nilai awal untuk seed database dan fallback pengaturan selama data belum tersedia.
 
-export const items: Item[] = [
+export const items: AdminItem[] = [
   { id: "i1", slug: "terop-kuda", name: "Terop Kuda", category: "tenda", description: "Sewa terop kuda untuk kebutuhan acara.", spec: "Harga per m²; luas dihitung panjang × lebar", price: 35000, unit: "m2", stock: 125, replacementPrice: 0 },
   { id: "i2", slug: "terop-flat-biasa", name: "Terop Flat Biasa", category: "tenda", description: "Sewa terop flat biasa untuk kebutuhan acara.", spec: "Harga per m²; luas dihitung panjang × lebar", price: 30000, unit: "m2", stock: 125, replacementPrice: 0 },
   { id: "i3", slug: "panggung-keong", name: "Panggung Keong", category: "tenda", description: "Sewa panggung keong untuk kebutuhan acara.", spec: "Harga per m²; luas dihitung panjang × lebar", price: 30000, unit: "m2", stock: 100, replacementPrice: 0 },

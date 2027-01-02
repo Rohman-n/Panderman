@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { headers } from "next/headers";
 import { availableQty, type BookingOrder } from "../booking.ts";
 import { addDays, toISO } from "../dates.ts";
-import type { Category, ISODate, Order } from "../types";
+import type { Category, ISODate, Item, Order } from "../types";
 import { settings } from "./mock";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
@@ -50,6 +50,16 @@ export async function getAllItems() {
   });
 }
 
+
+/** Barang untuk komponen browser pelanggan: tanpa stok gudang dan harga barang asli. */
+export async function getCatalogItems(): Promise<Item[]> {
+  await connection();
+
+  return prisma.item.findMany({
+    select: { id: true, slug: true, name: true, category: true, description: true, spec: true, price: true, unit: true, image: true },
+    orderBy: { createdAt: "desc" },
+  });
+}
 
 export async function getItem(slug: string) {
   await connection();

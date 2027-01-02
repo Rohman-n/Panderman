@@ -5,6 +5,7 @@ import { Card } from "@/components/order-parts";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import { itemQuantities } from "@/lib/booking";
 import { getAllItems, getOrders, getPackages, getSettings } from "@/lib/data";
+import { requireAdmin } from "@/lib/require-admin";
 import { rupiah, tanggalPendek } from "@/lib/format";
 import { orderSummary } from "@/lib/order-utils";
 
@@ -26,6 +27,7 @@ export default function LaporanPage({ searchParams }: PageProps<"/admin/laporan"
 }
 
 async function LaporanData({ searchParams }: Pick<PageProps<"/admin/laporan">, "searchParams">) {
+  await requireAdmin();
   const params = await searchParams;
   // The default report month depends on the request date, not the prerender time.
   await connection();

@@ -16,9 +16,13 @@ export type Item = {
   spec: string; // ukuran / kapasitas
   price: number; // per hari
   unit: PriceUnit;
+  image?: string | null; // null dari DB, kosong di data contoh
+};
+
+/** Data gudang, hanya untuk server dan halaman admin. Jangan dikirim ke komponen pelanggan. */
+export type AdminItem = Item & {
   stock: number;
   replacementPrice: number; // dasar denda (FR-40)
-  image?: string | null; // null dari DB, kosong di data contoh
 };
 
 export type Package = {

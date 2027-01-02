@@ -1,5 +1,5 @@
 import { eachDay } from "./dates.ts";
-import type { ISODate, Item, Order, Package } from "./types";
+import type { AdminItem, ISODate, Order, Package } from "./types";
 
 const ACTIVE: Order["status"][] = [
   "menunggu_jadwal",
@@ -35,7 +35,7 @@ export function itemQuantities(lines: Order["lines"], packages: Package[]) {
 }
 
 /** Sisa stok terkecil sepanjang rentang tanggal (NFR-11). */
-export function availableQty(item: Item, from: ISODate, to: ISODate, orders: BookingOrder[], packages: Package[]) {
+export function availableQty(item: Pick<AdminItem, "id" | "stock">, from: ISODate, to: ISODate, orders: BookingOrder[], packages: Package[]) {
   const days = eachDay(from, to);
   let maxBooked = 0;
   for (const day of days) {

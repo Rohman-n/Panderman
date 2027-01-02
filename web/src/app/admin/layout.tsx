@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AdminTopbar } from "@/components/admin-nav";
 import { getOrders } from "@/lib/data";
-import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/require-admin";
 
 export const metadata: Metadata = { title: { default: "Admin", template: "%s · Admin" } };
 
@@ -13,9 +11,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 }
 
 async function AuthenticatedAdminLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/masuk?next=%2Fadmin");
-  if (session.user.role !== "admin") redirect("/");
+  const session = await requireAdmin();
 
   const orders = await getOrders();
   const badge = orders.filter((o) => o.status === "menunggu_jadwal" || o.status === "menunggu_verifikasi").length;
