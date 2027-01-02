@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { LocationPicker } from "@/components/location-picker";
 import { PaymentUpload } from "@/components/order-actions";
-import { rentalWindow } from "@/lib/booking";
+import { rentalWindow, requiresDelivery } from "@/lib/booking";
 import { resolveCart } from "@/lib/cart-utils";
 import { addDays, countDays, todayISO, toLocalDate } from "@/lib/dates";
 import { distanceKm, zoneForDistance } from "@/lib/distance";
@@ -46,7 +46,8 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
   const lines = resolveCart(cart.lines, items, packages);
   const hasTent = lines.some((l) => l.hasTent);
   const hasPrasmanan = lines.some((l) => l.isPrasmanan);
-  const hasOther = lines.some((l) => l.hasOther);
+  // Tenda selalu diantar. Tanpa tenda, pilihan ambil sendiri berlaku untuk seluruh pesanan.
+  const canPickup = hasPrasmanan || !hasTent;
 
   const [installDate, setInstallDate] = useState<ISODate>();
   const [prasMode, setPrasMode] = useState<PrasmananMode>("antar");
@@ -62,7 +63,8 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
   const [pending, start] = useTransition();
   const [done, setDone] = useState<{ code: string; orderId: string; price: ReturnType<typeof calculatePrice> }>();
 
-  const needsDelivery = hasOther || (hasPrasmanan && prasMode === "antar");
+  const pickup = canPickup && prasMode === "ambil";
+  const needsDelivery = requiresDelivery(hasTent, pickup ? "ambil" : "antar");
   const steps = ["jadwal", needsDelivery && "alamat", "kontak", "bayar"].filter(Boolean) as StepId[];
   const step = steps[Math.min(stepIdx, steps.length - 1)];
 
@@ -122,8 +124,8 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
       if (hasTent && windowTo < todayISO()) return `Tenda harus dipasang paling lambat H-${settings.installWindow.minDaysBefore}, jadi acara ini terlalu dekat. Pilih tanggal acara lain.`;
       if (hasTent && installDate && (installDate < windowFrom || installDate > windowTo)) return "Tanggal pemasangan tidak cocok lagi dengan tanggal acara. Pilih ulang.";
       if (hasTent && !installDate) return "Pilih tanggal pemasangan tenda.";
-      if (hasPrasmanan && prasMode === "ambil") {
-        if (!pickupDate || !returnDate) return "Pilih tanggal ambil dan kembali alat prasmanan.";
+      if (pickup) {
+        if (!pickupDate || !returnDate) return "Pilih tanggal ambil dan tanggal kembali.";
         if (pickupDate > eventStart!) return "Tanggal ambil paling lambat di hari acara.";
         if (returnDate < eventEnd!) return "Tanggal kembali paling cepat setelah acara selesai.";
       }
@@ -143,7 +145,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
     if (err) return;
     if (step === "jadwal") {
       // cek stok sepanjang rentang sebenarnya (pasang s.d. bongkar), FR-19
-      const w = rentalWindow({ eventStart: eventStart!, installDate, teardownDate: addDays(eventEnd!, 1), prasmanan: prasMode === "ambil" ? { mode: "ambil", pickupDate, returnDate } : undefined });
+      const w = rentalWindow({ eventStart: eventStart!, installDate, teardownDate: addDays(eventEnd!, 1), prasmanan: pickup ? { mode: "ambil", pickupDate, returnDate } : undefined });
       start(async () => {
         const stock = await checkAvailability(w.from, w.to);
         const short = lines.find((l) => {
@@ -164,7 +166,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
           eventEnd: eventEnd!,
           installDate: hasTent ? installDate : undefined,
           customerPhone,
-          prasmanan: hasPrasmanan ? { mode: prasMode, pickupDate, returnDate } : undefined,
+          prasmanan: canPickup ? (pickup ? { mode: "ambil", pickupDate, returnDate } : { mode: "antar" }) : undefined,
           address: needsDelivery && address.location ? { text: address.text, note: address.note, location: address.location } : undefined,
           scheme,
           method,
@@ -224,21 +226,21 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
                 </div>
               )}
 
-              {hasOther && (
+              {hasTent && (
                 <div className="flex gap-3 rounded-xl border p-4 text-sm">
                   <Truck className="size-5 shrink-0 text-primary" />
                   <p><span className="font-medium">Tenda & perlengkapan pesta</span> diantar dan dipasang oleh tim kami.</p>
                 </div>
               )}
 
-              {hasPrasmanan && (
+              {canPickup && (
                 <div className="space-y-3">
-                  <Label>Alat prasmanan</Label>
+                  <Label>{hasTent ? "Alat prasmanan" : "Cara terima barang"}</Label>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Option name="pras" value="antar" checked={prasMode === "antar"} onChange={(v) => setPrasMode(v as PrasmananMode)} icon={Truck} title="Diantar" desc={hasOther ? "Sekalian dengan barang lain" : "Ongkir sesuai jarak"} />
-                    <Option name="pras" value="ambil" checked={prasMode === "ambil"} onChange={(v) => setPrasMode(v as PrasmananMode)} icon={Store} title="Ambil sendiri" desc={settings.pickupAddress} />
+                    <Option name="pras" value="antar" checked={prasMode === "antar"} onChange={(v) => setPrasMode(v as PrasmananMode)} icon={Truck} title="Diantar" desc={hasTent ? "Sekalian dengan tenda" : "Ongkir sesuai jarak"} />
+                    <Option name="pras" value="ambil" checked={prasMode === "ambil"} onChange={(v) => setPrasMode(v as PrasmananMode)} icon={Store} title="Ambil sendiri" desc={hasTent ? `${settings.pickupAddress}. Alamat acara tetap diisi untuk pemasangan tenda.` : `${settings.pickupAddress}. Tanpa ongkir.`} />
                   </div>
-                  {prasMode === "ambil" && (
+                  {pickup && (
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5"><Label className="text-xs text-muted-foreground">Tanggal ambil</Label><DateField value={pickupDate} onChange={setPickupDate} defaultMonth={addDays(eventStart, -1)} disabled={[{ after: toLocalDate(eventStart) }]} /></div>
                       <div className="space-y-1.5"><Label className="text-xs text-muted-foreground">Tanggal kembali</Label><DateField value={returnDate} onChange={setReturnDate} defaultMonth={eventEnd} disabled={[{ before: toLocalDate(eventEnd!) }]} /></div>
@@ -261,7 +263,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
               </div>
               <div className="space-y-3">
                 <Label>Titik lokasi acara</Label>
-                <LocationPicker value={address.location} onChange={(location) => { setError(undefined); setAddress((a) => ({ ...a, location })); }} center={settings.storeLocation} radiiKm={settings.zones.map((z) => z.maxKm)} query={address.text} />
+                <LocationPicker value={address.location} onChange={(location) => { setError(undefined); setAddress((a) => ({ ...a, location })); }} onClear={() => setAddress((a) => ({ ...a, location: undefined }))} center={settings.storeLocation} radiiKm={settings.zones.map((z) => z.maxKm)} query={address.text} />
                 {distance !== undefined && (
                   <div className="flex items-center justify-between gap-4 rounded-2xl bg-secondary p-4 text-sm" aria-live="polite">
                     <span><b className="font-medium">{distance.toLocaleString("id-ID")} km</b> dari gudang kami<span className="block text-xs text-muted-foreground">{zone ? zone.name : "Di luar jangkauan pengiriman"}</span></span>

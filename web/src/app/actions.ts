@@ -3,8 +3,9 @@
 import { randomInt } from "node:crypto";
 import { headers } from "next/headers";
 import { addDays, countDays, toDate, todayISO, toISO } from "@/lib/dates";
-import { rentalWindow } from "@/lib/booking";
+import { rentalWindow, requiresDelivery } from "@/lib/booking";
 import { distanceKm, zoneForDistance } from "@/lib/distance";
+import { findMapsUrl, followMapsLink, type MapsUrlInfo } from "@/lib/geo-parse";
 import { expireUnpaidOrders } from "@/lib/expire-orders";
 import { getAvailability, getSettings } from "@/lib/data";
 import { auth } from "@/lib/auth";
@@ -28,6 +29,13 @@ async function emailNota(orderId: string) {
 export async function checkAvailability(from: ISODate, to: ISODate) {
   await expireUnpaidOrders();
   return getAvailability(from, to);
+}
+
+/** Titik dari link berbagi Google Maps. Lewat server karena browser terhalang CORS. */
+export async function resolveMapsLink(text: string): Promise<MapsUrlInfo | null> {
+  if (!(await auth.api.getSession({ headers: await headers() }))) return null;
+  const url = typeof text === "string" ? findMapsUrl(text.slice(0, 4000)) : undefined;
+  return url ? followMapsLink(url) : null;
 }
 
 export type SubmitOrderInput = {
@@ -78,7 +86,7 @@ const submitOrderSchema = z.object({
   }
   if (value.prasmanan?.mode === "ambil") {
     if (!value.prasmanan.pickupDate || !value.prasmanan.returnDate) {
-      ctx.addIssue({ code: "custom", path: ["prasmanan"], message: "Tanggal ambil dan kembali alat prasmanan wajib diisi." });
+      ctx.addIssue({ code: "custom", path: ["prasmanan"], message: "Tanggal ambil dan kembali wajib diisi." });
     } else {
       if (value.prasmanan.pickupDate > value.eventStart) {
         ctx.addIssue({ code: "custom", path: ["prasmanan", "pickupDate"], message: "Tanggal ambil paling lambat di hari acara." });
@@ -819,7 +827,7 @@ export async function submitOrder(input: SubmitOrderInput) {
   if (validated.installDate && !isInstallDateAllowed(validated.eventStart, validated.installDate, priceSettings)) {
     return { ok: false as const, error: "Tanggal pemasangan harus berada dalam rentang yang diizinkan sebelum acara." };
   }
-  if (validated.prasmanan?.pickupDate && validated.prasmanan.pickupDate < todayISO()) return { ok: false as const, error: "Tanggal pengambilan alat prasmanan tidak boleh berada di masa lalu." };
+  if (validated.prasmanan?.pickupDate && validated.prasmanan.pickupDate < todayISO()) return { ok: false as const, error: "Tanggal pengambilan tidak boleh berada di masa lalu." };
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -829,7 +837,6 @@ export async function submitOrder(input: SubmitOrderInput) {
       const packageContents = new Map<string, { itemId: string; qty: number }[]>();
       let hasTent = false;
       let hasPrasmanan = false;
-      let requiresDelivery = false;
 
       // Kunci paket dalam urutan konsisten agar komposisi tidak berubah di tengah checkout.
       const packageIds = validated.lines.filter((line) => line.kind === "package").map((line) => line.id).sort();
@@ -843,7 +850,6 @@ export async function submitOrder(input: SubmitOrderInput) {
           if (!item) throw new OrderSubmissionError("Barang di keranjang tidak ditemukan.");
           if (item.category === "tenda") hasTent = true;
           if (item.category === "prasmanan") hasPrasmanan = true;
-          else requiresDelivery = true;
           orderLines.push({ kind: "item" as const, itemId: item.id, qty: line.qty, price: item.price });
           stockItemIds.add(item.id);
           stockItemNames.set(item.id, item.name);
@@ -861,17 +867,16 @@ export async function submitOrder(input: SubmitOrderInput) {
             stockItemNames.set(content.itemId, content.item.name);
             if (content.item.category === "tenda") hasTent = true;
             if (content.item.category === "prasmanan") hasPrasmanan = true;
-            else requiresDelivery = true;
           }
         }
       }
 
       if (hasTent && !validated.installDate) throw new OrderSubmissionError("Pilih tanggal pemasangan untuk pesanan yang mencakup tenda.");
       if (hasPrasmanan && !validated.prasmanan) throw new OrderSubmissionError("Pilih cara pengiriman atau pengambilan alat prasmanan.");
-      if (!hasPrasmanan && validated.prasmanan) throw new OrderSubmissionError("Data prasmanan tidak cocok dengan barang yang dipesan.");
-      if (validated.prasmanan?.mode === "antar") requiresDelivery = true;
-      const deliveryAddress = requiresDelivery ? validated.address : undefined;
-      if (requiresDelivery && !deliveryAddress) throw new OrderSubmissionError("Alamat dan titik lokasi acara wajib diisi untuk barang yang perlu diantar.");
+      if (hasTent && !hasPrasmanan && validated.prasmanan) throw new OrderSubmissionError("Data prasmanan tidak cocok dengan barang yang dipesan.");
+      const needsDelivery = requiresDelivery(hasTent, validated.prasmanan?.mode);
+      const deliveryAddress = needsDelivery ? validated.address : undefined;
+      if (needsDelivery && !deliveryAddress) throw new OrderSubmissionError("Alamat dan titik lokasi acara wajib diisi untuk barang yang perlu diantar.");
 
       // NFR-12: satu pemasangan tenda per tanggal, dicek ulang di server (bukan hanya disembunyikan di kalender).
       if (validated.installDate) {
@@ -924,7 +929,7 @@ export async function submitOrder(input: SubmitOrderInput) {
 
       const price = calculatePrice({
         lines: orderLines,
-        needsDelivery: requiresDelivery,
+        needsDelivery,
         zoneId: deliveryZoneId,
         days: countDays(validated.eventStart, validated.eventEnd),
         extraDays: 0,

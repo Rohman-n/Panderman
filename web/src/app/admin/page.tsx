@@ -5,6 +5,7 @@ import { SchedulePanel } from "@/components/schedule-panel";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import { isActive } from "@/lib/booking";
 import { getOrders } from "@/lib/data";
+import { requireAdmin } from "@/lib/require-admin";
 import { rupiah, tanggal } from "@/lib/format";
 import { scheduleEvents } from "@/lib/schedule";
 import { Suspense } from "react";
@@ -21,6 +22,7 @@ export default function AdminHome() {
 }
 
 async function AdminDashboardData() {
+  await requireAdmin();
   const orders = await getOrders();
   const review = orders.filter((o) => o.status === "menunggu_jadwal");
   const verify = orders.filter((o) => o.status === "menunggu_verifikasi");

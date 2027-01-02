@@ -1,5 +1,5 @@
 import { eachDay } from "./dates.ts";
-import type { ISODate, Item, Order, Package } from "./types";
+import type { AdminItem, ISODate, Order, Package, PrasmananMode } from "./types";
 
 const ACTIVE: Order["status"][] = [
   "menunggu_jadwal",
@@ -23,6 +23,9 @@ export function rentalWindow(o: Pick<Order, "eventStart" | "installDate" | "tear
   return { from: starts.sort()[0], to: ends.sort().at(-1)! };
 }
 
+/** Perlu alamat dan ongkir? Hanya tenda yang selalu diantar karena dipasang tim; sisanya boleh diambil sendiri. */
+export const requiresDelivery = (hasTent: boolean, mode?: PrasmananMode) => hasTent || mode !== "ambil";
+
 /** Jumlah tiap barang dalam pesanan, paket dipecah jadi isinya. */
 export function itemQuantities(lines: Order["lines"], packages: Package[]) {
   const q = new Map<string, number>();
@@ -35,7 +38,7 @@ export function itemQuantities(lines: Order["lines"], packages: Package[]) {
 }
 
 /** Sisa stok terkecil sepanjang rentang tanggal (NFR-11). */
-export function availableQty(item: Item, from: ISODate, to: ISODate, orders: BookingOrder[], packages: Package[]) {
+export function availableQty(item: Pick<AdminItem, "id" | "stock">, from: ISODate, to: ISODate, orders: BookingOrder[], packages: Package[]) {
   const days = eachDay(from, to);
   let maxBooked = 0;
   for (const day of days) {

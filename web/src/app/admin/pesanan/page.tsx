@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getAllItems, getOrders, getPackages, getSettings } from "@/lib/data";
+import { requireAdmin } from "@/lib/require-admin";
 import { rupiah, STATUS, tanggalPendek } from "@/lib/format";
 import { orderSummary } from "@/lib/order-utils";
 import type { OrderStatus } from "@/lib/types";
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
 export const metadata = { title: "Pesanan" };
 
 async function Content({ searchParams }: PageProps<"/admin/pesanan">) {
+  await requireAdmin();
   const { status } = await searchParams;
   const [orders, items, packages, settings] = await Promise.all([getOrders(), getAllItems(), getPackages(), getSettings()]);
   const filtered = typeof status === "string" ? orders.filter((o) => o.status === status) : orders;

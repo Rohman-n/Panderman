@@ -39,8 +39,8 @@ export function ScheduleList({ order }: { order: Order }) {
     ["Acara", tanggal(order.eventStart) + (order.eventEnd !== order.eventStart ? ` – ${tanggal(order.eventEnd)}` : "")],
     order.installDate && ["Pemasangan tenda", tanggal(order.installDate)],
     ["Pembongkaran", tanggal(order.teardownDate)],
-    order.prasmanan?.mode === "ambil" && ["Ambil prasmanan", tanggal(order.prasmanan.pickupDate!)],
-    order.prasmanan?.mode === "ambil" && ["Kembali prasmanan", tanggal(order.prasmanan.returnDate!)],
+    order.prasmanan?.mode === "ambil" && [order.address ? "Ambil prasmanan" : "Ambil barang", tanggal(order.prasmanan.pickupDate!)],
+    order.prasmanan?.mode === "ambil" && [order.address ? "Kembali prasmanan" : "Kembali barang", tanggal(order.prasmanan.returnDate!)],
   ].filter(Boolean) as [string, string][];
   return (
     <dl className="divide-y text-sm">

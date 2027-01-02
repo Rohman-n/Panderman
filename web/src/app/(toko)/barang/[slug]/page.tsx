@@ -23,7 +23,7 @@ async function Content({ params, searchParams }: PageProps<"/barang/[slug]">) {
   const selesai = typeof sp.selesai === "string" ? sp.selesai : undefined;
   const [avail, settings] = await Promise.all([getEventAvailability(mulai, selesai), getSettings()]);
   const qty = avail?.items[item.id];
-  const selfPickup = item.category === "prasmanan";
+  const selfPickup = item.category !== "tenda"; // tenda dipasang tim
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-10 pb-24 sm:px-6 lg:pb-0">
