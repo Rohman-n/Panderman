@@ -1,6 +1,7 @@
 import { MonthSchedule } from "@/components/month-schedule";
 import { PageHeader } from "@/components/shared";
 import { getOrders } from "@/lib/data";
+import { requireAdmin } from "@/lib/require-admin";
 import { scheduleEvents } from "@/lib/schedule";
 import { Suspense } from "react";
 
@@ -18,6 +19,7 @@ export default function JadwalPage() {
 }
 
 async function JadwalData() {
+  await requireAdmin();
   const orders = await getOrders();
   return <MonthSchedule events={scheduleEvents(orders)} />;
 }

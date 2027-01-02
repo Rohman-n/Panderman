@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/shared";
 import { buttonVariants } from "@/components/ui/button";
 import { itemQuantities } from "@/lib/booking";
 import { getAllItems, getLockedInstallDates, getOrder, getPackages, getSettings } from "@/lib/data";
+import { requireAdmin } from "@/lib/require-admin";
 import { rupiah, tanggal, waNumber } from "@/lib/format";
 import { orderSummary } from "@/lib/order-utils";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,7 @@ import { cn } from "@/lib/utils";
 export const metadata = { title: "Detail pesanan" };
 
 async function Content({ params }: PageProps<"/admin/pesanan/[id]">) {
+  await requireAdmin();
   const { id } = await params;
   const [order, items, packages, settings, locked] = await Promise.all([getOrder(id), getAllItems(), getPackages(), getSettings(), getLockedInstallDates()]);
   if (!order) notFound();

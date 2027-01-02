@@ -3,6 +3,7 @@ import { DeleteCatalogButton, ItemDialog } from "@/components/admin-forms";
 import { ItemImage, PageHeader } from "@/components/shared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getAllItems } from "@/lib/data";
+import { requireAdmin } from "@/lib/require-admin";
 import { CATEGORY_LABEL, rupiah, UNIT_LABEL } from "@/lib/format";
 
 export const metadata = { title: "Barang" };
@@ -12,6 +13,7 @@ export default function BarangAdminPage() {
 }
 
 async function Content() {
+  await requireAdmin();
   const items = await getAllItems();
   return (
     <>

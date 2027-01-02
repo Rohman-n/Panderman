@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CATEGORY_LABEL, rupiah, UNIT_LABEL } from "@/lib/format";
-import type { Item, Package, Settings } from "@/lib/types";
+import type { AdminItem, Item, Package, Settings } from "@/lib/types";
 
 const selectCls = "h-9 w-full rounded-lg border bg-background px-2.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
@@ -41,7 +41,7 @@ function useSave(fn: (fd: FormData) => Promise<unknown>, msg: string, after?: ()
 }
 
 /** Tambah/ubah barang satuan (FR-33) */
-export function ItemDialog({ item }: { item?: Item }) {
+export function ItemDialog({ item }: { item?: AdminItem }) {
   const [open, setOpen] = useState(false);
   const { pending, onSubmit } = useSave(saveItem, item ? "Barang diperbarui" : "Barang ditambahkan", () => setOpen(false));
   return (
