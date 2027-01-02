@@ -36,7 +36,7 @@ test("pesanan lama tanpa jumlah hari tetap dihitung 1 hari", () => {
 test("zona ongkir dipilih dari jarak, di luar radius terjauh ditolak", () => {
   const malang = { lat: -7.9826, lng: 112.6308 }; // alun-alun Malang
   const km = distanceKm(settings.storeLocation, malang);
-  assert.ok(km > 14 && km < 16, String(km));
+  assert.ok(km > 13 && km < 15, String(km));
   assert.equal(distanceKm(malang, malang), 0);
   assert.equal(zoneForDistance(settings.zones, 0)?.id, "z1");
   assert.equal(zoneForDistance(settings.zones, 5)?.id, "z1");

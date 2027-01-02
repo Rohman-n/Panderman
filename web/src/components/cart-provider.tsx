@@ -2,8 +2,10 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { loadCart, saveCart } from "@/app/actions";
+import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
-import type { CartLine, ISODate } from "@/lib/types";
+import { resolveCart } from "@/lib/cart-utils";
+import type { CartLine, ISODate, Item, Package } from "@/lib/types";
 
 // Tamu: localStorage. Login: digabung dengan keranjang di akun lalu disimpan ke server (FR-12).
 type Cart = { lines: CartLine[]; eventStart?: ISODate; eventEnd?: ISODate };
@@ -96,4 +98,21 @@ export function useCart() {
   const ctx = useContext(CartContext);
   if (!ctx) throw new Error("useCart harus di dalam CartProvider");
   return ctx;
+}
+
+/**
+ * Isi keranjang yang masih dijual. Barang atau paket yang sudah dihapus dari katalog ikut dibuang dari
+ * keranjang tersimpan, supaya tidak ikut terkirim saat checkout tanpa terlihat oleh pelanggan.
+ */
+export function useResolvedCart(items: Item[], packages: Package[]) {
+  const cart = useCart();
+  const lines = resolveCart(cart.lines, items, packages);
+  useEffect(() => {
+    if (!cart.ready) return;
+    const stale = cart.lines.filter((l) => !lines.some((r) => r.kind === l.kind && r.id === l.id));
+    if (!stale.length) return;
+    for (const l of stale) cart.remove(l.kind, l.id);
+    toast.info("Barang yang sudah tidak dijual dihapus dari keranjang.", { id: "cart-stale" });
+  });
+  return { cart, lines };
 }

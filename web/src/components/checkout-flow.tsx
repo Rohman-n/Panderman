@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, CheckIcon as Check, SealCheckIcon as CircleCheck, InfoIcon as Info, SpinnerGapIcon as Loader2, StorefrontIcon as Store, TruckIcon as Truck } from "@phosphor-icons/react/ssr";
 import { checkAvailability, submitOrder } from "@/app/actions";
-import { useCart } from "@/components/cart-provider";
+import { useResolvedCart } from "@/components/cart-provider";
 import { DateField } from "@/components/date-field";
 import { ItemImage } from "@/components/shared";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -14,7 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { LocationPicker } from "@/components/location-picker";
 import { PaymentUpload } from "@/components/order-actions";
 import { rentalWindow, requiresDelivery } from "@/lib/booking";
-import { resolveCart } from "@/lib/cart-utils";
 import { addDays, countDays, todayISO, toLocalDate } from "@/lib/dates";
 import { distanceKm, zoneForDistance } from "@/lib/distance";
 import { rupiah, tanggal, tanggalPendek } from "@/lib/format";
@@ -42,8 +41,7 @@ function Option({ name, value, checked, onChange, title, desc, icon: Icon }: { n
 }
 
 export function CheckoutFlow({ items, packages, settings, lockedDates }: { items: Item[]; packages: Package[]; settings: Settings; lockedDates: ISODate[] }) {
-  const cart = useCart();
-  const lines = resolveCart(cart.lines, items, packages);
+  const { cart, lines } = useResolvedCart(items, packages);
   const hasTent = lines.some((l) => l.hasTent);
   const hasPrasmanan = lines.some((l) => l.isPrasmanan);
   // Tenda selalu diantar. Tanpa tenda, pilihan ambil sendiri berlaku untuk seluruh pesanan.
@@ -161,7 +159,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
     if (step === "bayar") {
       start(async () => {
         const res = await submitOrder({
-          lines: cart.lines,
+          lines: lines.map(({ kind, id, qty }) => ({ kind, id, qty })),
           eventStart: eventStart!,
           eventEnd: eventEnd!,
           installDate: hasTent ? installDate : undefined,

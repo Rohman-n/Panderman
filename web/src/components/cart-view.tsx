@@ -5,19 +5,17 @@ import { useEffect, useState } from "react";
 import { ArrowRightIcon as ArrowRight, InfoIcon as Info, HandbagSimpleIcon as ShoppingBag, TrashSimpleIcon as Trash } from "@phosphor-icons/react/ssr";
 import { checkAvailability } from "@/app/actions";
 import { QtyStepper } from "@/components/add-to-cart";
-import { useCart } from "@/components/cart-provider";
+import { useResolvedCart } from "@/components/cart-provider";
 import { DateRangeField } from "@/components/date-field";
 import { ItemImage } from "@/components/shared";
 import { buttonVariants } from "@/components/ui/button";
-import { resolveCart } from "@/lib/cart-utils";
 import { addDays, countDays } from "@/lib/dates";
 import { rupiah } from "@/lib/format";
 import type { Item, Package } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function CartView({ items, packages }: { items: Item[]; packages: Package[] }) {
-  const cart = useCart();
-  const lines = resolveCart(cart.lines, items, packages);
+  const { cart, lines } = useResolvedCart(items, packages);
   const days = cart.eventStart ? countDays(cart.eventStart, cart.eventEnd) : 1;
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0) * days;
   const [fetched, setStock] = useState<Record<string, number>>();
