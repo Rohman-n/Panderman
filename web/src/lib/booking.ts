@@ -1,5 +1,5 @@
 import { eachDay } from "./dates.ts";
-import type { ISODate, Item, Order, Package } from "./types";
+import type { ISODate, Item, Order, Package, PrasmananMode } from "./types";
 
 const ACTIVE: Order["status"][] = [
   "menunggu_jadwal",
@@ -22,6 +22,9 @@ export function rentalWindow(o: Pick<Order, "eventStart" | "installDate" | "tear
   const ends = [o.teardownDate, o.prasmanan?.returnDate].filter(Boolean) as ISODate[];
   return { from: starts.sort()[0], to: ends.sort().at(-1)! };
 }
+
+/** Perlu alamat dan ongkir? Hanya tenda yang selalu diantar karena dipasang tim; sisanya boleh diambil sendiri. */
+export const requiresDelivery = (hasTent: boolean, mode?: PrasmananMode) => hasTent || mode !== "ambil";
 
 /** Jumlah tiap barang dalam pesanan, paket dipecah jadi isinya. */
 export function itemQuantities(lines: Order["lines"], packages: Package[]) {
