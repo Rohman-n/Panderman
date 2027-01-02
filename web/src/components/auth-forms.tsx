@@ -24,9 +24,57 @@ function Field({ id, label, ...props }: { id: string; label: string } & React.Co
 export function LoginForm() {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [verify, setVerify] = useState<{ email: string; password: string; next?: string } | null>(null);
+  const [step, setStep] = useState<{ kind: "email" | "admin"; email: string; password: string; next?: string } | null>(null);
 
-  if (verify) return <VerifyEmailStep {...verify} />;
+  async function signIn(email: string, password: string, next?: string) {
+    const { data, error } = await authClient.signIn.email({ email, password });
+    if (error?.code === "EMAIL_NOT_VERIFIED") {
+      // Akun belum selesai verifikasi saat daftar. Server sudah mengirim OTP (sendOnSignIn).
+      setStep({ kind: "email", email, password, next });
+      return;
+    }
+    if (error) {
+      toast.error(
+        error.code === "INVALID_EMAIL_OR_PASSWORD" ? "Email atau password salah."
+        : error.message || "Login gagal.",
+      );
+      return;
+    }
+    if ("twoFactorRedirect" in data && data.twoFactorRedirect) {
+      // FR-03: admin diminta OTP di setiap login.
+      const { error: otpError } = await authClient.twoFactor.sendOtp();
+      if (otpError) toast.error(otpError.message || "Gagal mengirim kode OTP.");
+      else setStep({ kind: "admin", email, password, next });
+      return;
+    }
+    router.replace(await getPostLoginPath(next));
+    router.refresh();
+  }
+
+  if (step?.kind === "email")
+    return (
+      <EmailOtpStep
+        key="email"
+        email={step.email}
+        onBack={() => setStep(null)}
+        onVerified={() => signIn(step.email, step.password, step.next)}
+      />
+    );
+  if (step?.kind === "admin")
+    return (
+      <OtpStep
+        key="admin"
+        title="Verifikasi admin"
+        email={step.email}
+        verify={async (code) => (await authClient.twoFactor.verifyOtp({ code, trustDevice: false })).error}
+        resend={async () => (await authClient.twoFactor.sendOtp()).error}
+        onBack={() => setStep(null)}
+        onVerified={async () => {
+          router.replace(await getPostLoginPath(step.next));
+          router.refresh();
+        }}
+      />
+    );
 
   return (
     <form
@@ -41,13 +89,7 @@ export function LoginForm() {
         const safeNext = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : undefined;
 
         start(async () => {
-          const error = await signInAndGo(router, email, password, safeNext);
-          if (error?.code === "EMAIL_NOT_VERIFIED") {
-            // Server sudah mengirim OTP (emailVerification.sendOnSignIn).
-            setVerify({ email, password, next: safeNext });
-          } else if (error) {
-            toast.error(error.message || "Login gagal.");
-          }
+          await signIn(email, password, safeNext);
         });
       }}
     >
@@ -116,6 +158,25 @@ export function LoginForm() {
 export function RegisterForm() {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
+
+  if (verifyEmail)
+    return (
+      <EmailOtpStep
+        email={verifyEmail}
+        onBack={() => setVerifyEmail(null)}
+        onVerified={() => {
+          toast.success("Email terverifikasi. Silakan masuk.");
+          router.replace("/masuk");
+        }}
+        note={
+          <p className="text-sm text-muted-foreground">
+            Sudah pernah daftar dengan email ini?{" "}
+            <Link href="/masuk" className="font-medium text-foreground hover:underline">Langsung masuk</Link>
+          </p>
+        }
+      />
+    );
 
   return (
     <form
@@ -134,7 +195,6 @@ export function RegisterForm() {
             name,
             email,
             password,
-            callbackURL: "/masuk",
           });
 
           if (error) {
@@ -143,9 +203,8 @@ export function RegisterForm() {
             return;
           }
 
-          toast.success("Akun berhasil dibuat. Silakan masuk untuk memverifikasi email.");
-          router.replace("/masuk");
-          router.refresh();
+          // Server sudah mengirim OTP (sendOnSignUp).
+          setVerifyEmail(email);
         });
       }}
     >
@@ -296,18 +355,46 @@ export function ResetPasswordForm() {
   );
 }
 
-/** Kirim user ke halaman setelah login setelah kredensial berhasil diverifikasi. */
-async function signInAndGo(router: ReturnType<typeof useRouter>, email: string, password: string, next?: string) {
-  const { error } = await authClient.signIn.email({ email, password });
-  if (error) return error;
-  router.replace(next ?? await getPostLoginPath());
-  router.refresh();
-  return null;
+type OtpError = { code?: string; message?: string; status?: number } | null;
+
+function otpErrorMessage(error: NonNullable<OtpError>) {
+  switch (error.code) {
+    case "INVALID_OTP":
+    case "INVALID_CODE": return "Kode OTP salah.";
+    case "OTP_EXPIRED":
+    case "OTP_HAS_EXPIRED": return "Kode sudah kedaluwarsa. Kirim ulang kode.";
+    case "TOO_MANY_ATTEMPTS":
+    case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": return "Terlalu banyak percobaan. Kirim ulang kode.";
+    case "ACCOUNT_TEMPORARILY_LOCKED": return "Terlalu banyak kode salah. Coba lagi 15 menit lagi.";
+    case "INVALID_TWO_FACTOR_COOKIE": return "Sesi login habis. Silakan masuk ulang.";
+  }
+  return error.status === 429 ? "Terlalu sering mencoba. Tunggu sebentar." : "Kode OTP gagal diperiksa. Coba lagi.";
 }
 
-/** FR-03: OTP verifikasi email, sekali setelah daftar (atau saat akun lama belum terverifikasi). */
-function VerifyEmailStep({ email, password, next }: { email: string; password: string; next?: string }) {
-  const router = useRouter();
+/** OTP verifikasi email pelanggan, sekali saat daftar (atau saat login bila belum selesai). */
+function EmailOtpStep({ email, ...props }: Pick<OtpStepProps, "email" | "onBack" | "onVerified" | "note">) {
+  return (
+    <OtpStep
+      {...props}
+      title="Verifikasi email"
+      email={email}
+      verify={async (otp) => (await authClient.emailOtp.verifyEmail({ email, otp })).error}
+      resend={async () => (await authClient.emailOtp.sendVerificationOtp({ email, type: "email-verification" })).error}
+    />
+  );
+}
+
+type OtpStepProps = {
+  title: string;
+  email: string;
+  verify: (code: string) => Promise<OtpError>;
+  resend: () => Promise<OtpError>;
+  onVerified: () => void | Promise<void>;
+  onBack: () => void;
+  note?: React.ReactNode;
+};
+
+function OtpStep({ title, email, verify: check, resend, onVerified, onBack, note }: OtpStepProps) {
   const [code, setCode] = useState("");
   const [left, setLeft] = useState(RESEND);
   const [pending, start] = useTransition();
@@ -321,19 +408,14 @@ function VerifyEmailStep({ email, password, next }: { email: string; password: s
   function verify(otp: string) {
     if (otp.length !== 6 || pending) return;
     start(async () => {
-      const { error } = await authClient.emailOtp.verifyEmail({ email, otp });
+      const error = await check(otp);
       if (error) {
         setCode("");
-        toast.error(
-          error.code === "OTP_EXPIRED" ? "Kode sudah kedaluwarsa. Kirim ulang kode."
-          : error.code === "TOO_MANY_ATTEMPTS" ? "Terlalu banyak percobaan. Kirim ulang kode."
-          : "Kode OTP salah.",
-        );
+        toast.error(otpErrorMessage(error));
+        if (error.code === "INVALID_TWO_FACTOR_COOKIE") onBack();
         return;
       }
-      toast.success("Email terverifikasi.");
-      const signInError = await signInAndGo(router, email, password, next);
-      if (signInError) router.replace("/masuk");
+      await onVerified();
     });
   }
 
@@ -343,9 +425,9 @@ function VerifyEmailStep({ email, password, next }: { email: string; password: s
         <span className="grid size-11 place-items-center rounded-full bg-janur text-janur-foreground">
           <Mail className="size-5" />
         </span>
-        <h1 className="font-display text-4xl leading-[1.05]">Verifikasi email</h1>
+        <h1 className="font-display text-4xl leading-[1.05]">{title}</h1>
         <p className="text-sm text-muted-foreground">
-          Kode 6 digit dikirim ke <b className="text-foreground">{email}</b>. Berlaku 5 menit.
+          Kode 6 digit dikirim ke <b className="text-foreground">{email}</b>. Berlaku 5 menit. Cek juga folder spam.
         </p>
       </div>
       <InputOTP maxLength={6} value={code} disabled={pending} onChange={(v) => { setCode(v); if (v.length === 6) verify(v); }} autoFocus>
@@ -357,7 +439,8 @@ function VerifyEmailStep({ email, password, next }: { email: string; password: s
         {pending && <Loader2 className="animate-spin" />}
         Verifikasi
       </Button>
-      <div className="flex justify-end text-sm">
+      <div className="flex justify-between text-sm">
+        <button type="button" className="text-muted-foreground hover:text-foreground" onClick={onBack}>← Kembali</button>
         {left > 0 ? (
           <span className="text-muted-foreground tabular">Kirim ulang dalam {left} dtk</span>
         ) : (
@@ -365,7 +448,7 @@ function VerifyEmailStep({ email, password, next }: { email: string; password: s
             type="button"
             className="font-medium text-primary"
             onClick={async () => {
-              const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: "email-verification" });
+              const error = await resend();
               if (error) return toast.error(error.message || "Gagal mengirim ulang kode.");
               setCode("");
               setLeft(RESEND);
@@ -376,6 +459,7 @@ function VerifyEmailStep({ email, password, next }: { email: string; password: s
           </button>
         )}
       </div>
+      {note}
     </div>
   );
 }

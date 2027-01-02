@@ -1,7 +1,9 @@
 
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
+import { generateRandomString, symmetricEncrypt } from "better-auth/crypto";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { emailOTP } from "better-auth/plugins";
+import { emailOTP, twoFactor } from "better-auth/plugins";
 
 import { prisma } from "@/lib/prisma";
 import { sendOTPEmail, sendPasswordResetEmail } from "@/lib/email";
@@ -24,8 +26,8 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
-    // OTP hanya diminta untuk verifikasi email pertama. Email yang sudah terverifikasi
-    // tidak perlu OTP lagi saat login berikutnya.
+    // Keputusan tim: pelanggan mengisi OTP sekali saat daftar, sesudah itu cukup password.
+    // Akun yang belum sempat verifikasi diminta OTP saat login berikutnya.
     requireEmailVerification: true,
     async sendResetPassword({ user, url }) {
       await sendPasswordResetEmail(user.email, url);
@@ -33,8 +35,23 @@ export const auth = betterAuth({
   },
 
   emailVerification: {
-    sendOnSignUp: false,
+    sendOnSignUp: true,
     sendOnSignIn: true,
+  },
+
+  // Plugin emailOTP dipakai hanya untuk verifikasi email. Login tanpa password ditutup
+  // supaya admin tidak bisa melewati password.
+  disabledPaths: ["/sign-in/email-otp"],
+
+  hooks: {
+    // FR-03: OTP wajib untuk semua admin, termasuk yang dijadikan admin langsung lewat database.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-in/email" || typeof ctx.body?.email !== "string") return;
+      await prisma.user.updateMany({
+        where: { email: ctx.body.email.toLowerCase(), role: "admin", twoFactorEnabled: false },
+        data: { twoFactorEnabled: true },
+      });
+    }),
   },
 
   user: {
@@ -59,6 +76,31 @@ export const auth = betterAuth({
       allowedAttempts: 5,
       async sendVerificationOTP({ email, otp }) {
         await sendOTPEmail(email, otp);
+      },
+    }),
+    twoFactor({
+      issuer: "Panderman",
+      // Admin diminta OTP di setiap login, jadi perangkat tidak pernah diingat.
+      trustDeviceMaxAge: 0,
+      totpOptions: { disable: true },
+      accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 15 * 60 },
+      otpOptions: {
+        period: 5,
+        allowedAttempts: 5,
+        async sendOTP({ user, otp }, ctx) {
+          // Hitungan gagal dan kunci akun disimpan di baris TwoFactor, yang belum tentu ada untuk admin.
+          if (ctx) {
+            const key = ctx.context.secretConfig;
+            const secret = await symmetricEncrypt({ key, data: generateRandomString(32) });
+            const backupCodes = await symmetricEncrypt({ key, data: "[]" });
+            await prisma.twoFactor.upsert({
+              where: { userId: user.id },
+              update: {},
+              create: { userId: user.id, secret, backupCodes, verified: false },
+            });
+          }
+          await sendOTPEmail(user.email, otp);
+        },
       },
     }),
   ],

@@ -90,8 +90,8 @@ export async function sendOTPEmail(
     subject: "Kode Verifikasi Panderman",
     html: `
       <div>
-        <h2>Verifikasi Login Panderman</h2>
-        <p>Gunakan kode OTP berikut untuk melanjutkan login:</p>
+        <h2>Kode verifikasi Panderman</h2>
+        <p>Gunakan kode OTP berikut untuk melanjutkan. Kode berlaku 5 menit.</p>
         <h1>${otp}</h1>
         <p>Jangan bagikan kode ini kepada siapa pun.</p>
       </div>

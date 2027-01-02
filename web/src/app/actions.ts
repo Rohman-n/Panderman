@@ -109,9 +109,11 @@ async function getAdminSession() {
   return session?.user.role === "admin" ? session : null;
 }
 
-export async function getPostLoginPath() {
+/** Admin selalu masuk ke area admin; pelanggan kembali ke halaman yang tadi dibuka. */
+export async function getPostLoginPath(next?: string) {
   const session = await auth.api.getSession({ headers: await headers() });
-  return session?.user.role === "admin" ? "/admin" : "/";
+  if (session?.user.role === "admin") return next?.startsWith("/admin") ? next : "/admin";
+  return next ?? "/";
 }
 
 function isInstallDateAllowed(eventStart: Date | ISODate, installDate: Date | ISODate, settings: Settings) {
