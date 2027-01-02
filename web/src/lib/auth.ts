@@ -3,7 +3,7 @@ import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { generateRandomString, symmetricEncrypt } from "better-auth/crypto";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { twoFactor } from "better-auth/plugins";
+import { emailOTP, twoFactor } from "better-auth/plugins";
 
 import { prisma } from "@/lib/prisma";
 import { sendOTPEmail, sendPasswordResetEmail } from "@/lib/email";
@@ -26,13 +26,22 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
-    // Keputusan tim: pelanggan tidak perlu OTP. Setelah daftar langsung ke halaman masuk, tanpa login otomatis.
-    requireEmailVerification: false,
-    autoSignIn: false,
+    // Keputusan tim: pelanggan mengisi OTP sekali saat daftar, sesudah itu cukup password.
+    // Akun yang belum sempat verifikasi diminta OTP saat login berikutnya.
+    requireEmailVerification: true,
     async sendResetPassword({ user, url }) {
       await sendPasswordResetEmail(user.email, url);
     },
   },
+
+  emailVerification: {
+    sendOnSignUp: true,
+    sendOnSignIn: true,
+  },
+
+  // Plugin emailOTP dipakai hanya untuk verifikasi email. Login tanpa password ditutup
+  // supaya admin tidak bisa melewati password.
+  disabledPaths: ["/sign-in/email-otp"],
 
   hooks: {
     // FR-03: OTP wajib untuk semua admin, termasuk yang dijadikan admin langsung lewat database.
@@ -61,6 +70,14 @@ export const auth = betterAuth({
   },
 
   plugins: [
+    emailOTP({
+      overrideDefaultEmailVerification: true,
+      expiresIn: 5 * 60,
+      allowedAttempts: 5,
+      async sendVerificationOTP({ email, otp }) {
+        await sendOTPEmail(email, otp);
+      },
+    }),
     twoFactor({
       issuer: "Panderman",
       // Admin diminta OTP di setiap login, jadi perangkat tidak pernah diingat.
