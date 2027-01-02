@@ -31,9 +31,13 @@ function Cal(props: React.ComponentProps<typeof Calendar> & { extraDisabled?: Ma
   );
 }
 
-/** Pilih tanggal mulai–selesai acara. Tanggal lampau tidak bisa dipilih (FR-19). */
-export function DateRangeField({ value, onChange, placeholder = "Pilih tanggal acara", className }: { value: Range; onChange: (r: Range) => void; placeholder?: string; className?: string }) {
+/**
+ * Pilih tanggal mulai–selesai acara. Tanggal lampau tidak bisa dipilih (FR-19).
+ * `required`: tanggal tidak bisa dikosongkan, dan klik pertama memindahkan acara (bukan memperpanjang rentang lama).
+ */
+export function DateRangeField({ value, onChange, placeholder = "Pilih tanggal acara", className, required = false }: { value: Range; onChange: (r: Range) => void; placeholder?: string; className?: string; required?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<ISODate>();
   const label = value.from
     ? value.to && value.to !== value.from
       ? `${tanggalPendek(value.from)} – ${tanggalPendek(value.to)}`
@@ -41,7 +45,7 @@ export function DateRangeField({ value, onChange, placeholder = "Pilih tanggal a
     : placeholder;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); setAnchor(undefined); }}>
       <PopoverTrigger className={cn(triggerCls, className)}>
         <CalendarDays className="size-4 shrink-0 text-muted-foreground" />
         <span className={cn("truncate", !value.from && "text-muted-foreground")}>{label}</span>
@@ -51,7 +55,19 @@ export function DateRangeField({ value, onChange, placeholder = "Pilih tanggal a
           mode="range"
           selected={{ from: value.from ? toLocalDate(value.from) : undefined, to: value.to ? toLocalDate(value.to) : undefined }}
           defaultMonth={value.from ? toLocalDate(value.from) : undefined}
-          onSelect={(r) => {
+          onSelect={(r, clicked) => {
+            if (required) {
+              const day = fromLocalDate(clicked);
+              if (anchor && day >= anchor) {
+                onChange({ from: anchor, to: day });
+                setAnchor(undefined);
+                setOpen(false);
+              } else {
+                onChange({ from: day, to: day });
+                setAnchor(day);
+              }
+              return;
+            }
             const from = r?.from ? fromLocalDate(r.from) : undefined;
             const to = r?.to ? fromLocalDate(r.to) : from;
             onChange({ from, to });

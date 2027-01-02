@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, CheckIcon as Check, SealCheckIcon as CircleCheck, InfoIcon as Info, SpinnerGapIcon as Loader2, StorefrontIcon as Store, TruckIcon as Truck } from "@phosphor-icons/react/ssr";
 import { checkAvailability, submitOrder } from "@/app/actions";
 import { useCart } from "@/components/cart-provider";
-import { DateField } from "@/components/date-field";
+import { DateField, DateRangeField } from "@/components/date-field";
 import { ItemImage } from "@/components/shared";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -113,9 +113,22 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
       </div>
     );
 
-  const scheduledWindowFrom = addDays(eventStart, -settings.installWindow.maxDaysBefore);
-  const windowFrom = scheduledWindowFrom < todayISO() ? todayISO() : scheduledWindowFrom;
-  const windowTo = addDays(eventStart, -settings.installWindow.minDaysBefore);
+  const installWindow = (start: ISODate) => {
+    const from = addDays(start, -settings.installWindow.maxDaysBefore);
+    return { from: from < todayISO() ? todayISO() : from, to: addDays(start, -settings.installWindow.minDaysBefore) };
+  };
+  const { from: windowFrom, to: windowTo } = installWindow(eventStart);
+
+  // Tanggal lain yang tidak cocok lagi dengan tanggal acara baru dikosongkan supaya dipilih ulang.
+  function changeEvent(from?: ISODate, to?: ISODate) {
+    if (!from) return;
+    setError(undefined);
+    cart.setEvent(from, to);
+    const w = installWindow(from);
+    if (installDate && (installDate < w.from || installDate > w.to)) setInstallDate(undefined);
+    if (pickupDate && pickupDate > from) setPickupDate(undefined);
+    if (returnDate && returnDate < (to ?? from)) setReturnDate(undefined);
+  }
 
   function validate(): string | undefined {
     if (step === "jadwal") {
@@ -200,12 +213,9 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
         <div className="space-y-6 rounded-[1.75rem] bg-card ring-1 ring-foreground/[0.06] p-5 sm:p-6">
           {step === "jadwal" && (
             <>
-              <div className="flex items-center justify-between gap-4 rounded-2xl bg-secondary p-4 text-sm">
-                <div>
-                  <p className="text-muted-foreground">Tanggal acara</p>
-                  <p className="font-medium">{tanggal(eventStart)}{eventEnd !== eventStart && ` – ${tanggal(eventEnd!)}`}</p>
-                </div>
-                <Link href="/keranjang" className="text-primary underline-offset-4 hover:underline">Ubah</Link>
+              <div className="space-y-2">
+                <Label>Tanggal acara</Label>
+                <DateRangeField required value={{ from: eventStart, to: eventEnd }} onChange={(r) => changeEvent(r.from, r.to)} />
               </div>
 
               {hasTent && (
@@ -352,8 +362,12 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
           <div className="flex justify-between"><dt className="text-muted-foreground">Ongkir & pasang</dt><dd className="tabular">{!needsDelivery ? "Ambil sendiri" : zone ? rupiah(price.deliveryFee) : "Tandai lokasi"}</dd></div>
           {price.extraDaysFee > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Tambahan hari</dt><dd className="tabular">{rupiah(price.extraDaysFee)}</dd></div>}
           <div className="flex items-baseline justify-between border-t border-dashed border-foreground/25 pt-4"><dt className="font-medium">Total</dt><dd className="font-display text-3xl tabular">{rupiah(price.total)}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">DP {settings.dpPercent}%</dt><dd className="tabular">{rupiah(price.dp)}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">Sisa pelunasan</dt><dd className="tabular">{rupiah(price.remaining)}</dd></div>
+          {step === "bayar" && scheme === "dp" && (
+            <>
+              <div className="flex justify-between"><dt className="text-muted-foreground">DP {settings.dpPercent}%</dt><dd className="tabular">{rupiah(price.dp)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-foreground">Sisa pelunasan</dt><dd className="tabular">{rupiah(price.remaining)}</dd></div>
+            </>
+          )}
         </dl>
       </aside>
     </div>

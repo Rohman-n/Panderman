@@ -7,6 +7,7 @@ import { calculateOrderPrice, calculatePenalty, calculatePrice } from "./pricing
 import { countDays } from "./dates.ts";
 import { distanceKm, zoneForDistance } from "./distance.ts";
 import { createTextPdf } from "./pdf-document.ts";
+import { findAddress, parseAddress } from "./geocode.ts";
 
 test("hitung biaya: subtotal + ongkir zona + tambahan hari, DP 50%", () => {
   const p = calculatePrice(
@@ -89,4 +90,30 @@ test("buat PDF nota dengan beberapa halaman dan tabel xref valid", () => {
   assert.match(pdf, /\/Count 2/);
   assert.match(pdf, /xref\n0 \d+\n/);
   assert.match(pdf, /%%EOF$/);
+});
+
+test("alamat lengkap dipecah jadi jalan dan wilayah tanpa nomor, RT/RW, kode pos", () => {
+  assert.deepEqual(parseAddress("Jl. Apel No.26, Oro-Oro Ombo, Kec. Batu, Kota Batu, Jawa Timur 65316"), { main: "Jalan Apel", area: ["Oro-Oro Ombo", "Batu"] });
+  assert.deepEqual(parseAddress("Rumah Pak Budi, Jln Gondorejo Gg. 2 No 28B RT 03/RW 01\nDesa Oro-Oro Ombo, Kota Batu"), { main: "Jalan Gondorejo", area: ["Oro-Oro Ombo", "Batu"] });
+  assert.deepEqual(parseAddress("jalan sareh"), { main: "jalan sareh", area: [] });
+});
+
+test("cari alamat: jalan yang tidak ada di peta tidak jatuh ke pusat kota", async () => {
+  const near = settings.storeLocation;
+  const full = "Jl. Apel No.26, Oro-Oro Ombo, Kec. Batu, Kota Batu, Jawa Timur 65316";
+  const city = { display_name: "Batu, Jawa Timur, Indonesia", lat: "-7.87", lon: "112.52", category: "boundary" };
+  const village = { display_name: "Oro-Oro Ombo, Batu, Jawa Timur, Indonesia", lat: "-7.895", lon: "112.53", category: "boundary" };
+  const road = { display_name: "Jalan Apel, Oro-Oro Ombo, Batu, Jawa Timur, 65316, Indonesia", lat: "-7.896", lon: "112.531", category: "highway" };
+  const elsewhere = { ...road, display_name: "Jalan Apel, Sisir, Batu, Jawa Timur, Indonesia" };
+  const far = { ...road, display_name: "Jalan Apel, Sukun, Malang, Jawa Timur, Indonesia" };
+
+  assert.equal((await findAddress(full, near, async () => [city])).kind, "wilayah");
+  const found = await findAddress(full, near, async (q) => (q === "Jalan Apel" ? [far, elsewhere, road] : [city]));
+  assert.deepEqual(found, { kind: "tepat", places: [{ label: road.display_name, lat: -7.896, lng: 112.531 }] });
+  const choice = await findAddress(full, near, async () => [far, elsewhere]);
+  assert.ok(choice.kind === "pilihan" && choice.places.length === 1);
+  const region = await findAddress(full, near, async (q) => (q.startsWith("Oro-Oro Ombo") ? [village] : []));
+  assert.ok(region.kind === "wilayah" && region.area.label.startsWith("Oro-Oro Ombo"));
+  assert.equal((await findAddress("jalan apel batu", near, async () => [road])).kind, "tepat");
+  assert.equal((await findAddress(full, near, async () => [])).kind, "kosong");
 });

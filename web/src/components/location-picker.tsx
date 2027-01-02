@@ -5,35 +5,34 @@ import { useEffect, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
 import { CrosshairIcon, MagnifyingGlassIcon, SpinnerGapIcon as Loader2 } from "@phosphor-icons/react/ssr";
 import { Button } from "@/components/ui/button";
+import { findAddress, type AddressSearch, type Place } from "@/lib/geocode";
 import type { GeoPoint } from "@/lib/types";
-
-type Place = GeoPoint & { label: string };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Cari koordinat alamat lewat Nominatim (OpenStreetMap). Alamat desa sering tidak lengkap di OSM, jadi bila
- * tidak ketemu, bagian paling depan (nomor rumah, RT/RW, nama jalan) dibuang satu per satu.
- * Kebijakan Nominatim: maks. 1 permintaan per detik dan tanpa autocomplete, jadi hanya dipanggil dari tombol.
+ * Nominatim (OpenStreetMap). Kebijakannya maks. 1 permintaan per detik dan tanpa autocomplete,
+ * jadi pencarian hanya dipanggil dari tombol dan permintaan berikutnya diberi jeda.
  */
-async function searchAddress(query: string, near: GeoPoint): Promise<Place[]> {
-  const parts = query.replace(/\n/g, ",").split(",").map((p) => p.trim()).filter(Boolean);
-  for (let i = 0; i < Math.min(parts.length, 4); i++) {
-    if (i) await sleep(1100);
+let nextCall = 0;
+function nominatim(near: GeoPoint): AddressSearch {
+  return async (q, { limit, nearOnly }) => {
+    const wait = nextCall - Date.now();
+    if (wait > 0) await sleep(wait);
     const params = new URLSearchParams({
-      q: parts.slice(i).join(", "),
+      q,
       format: "jsonv2",
       countrycodes: "id",
-      limit: "4",
+      limit: String(limit),
       viewbox: [near.lng - 0.7, near.lat + 0.7, near.lng + 0.7, near.lat - 0.7].join(","),
       "accept-language": "id",
     });
+    if (nearOnly) params.set("bounded", "1");
     const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
+    nextCall = Date.now() + 1100;
     if (!res.ok) throw new Error("geocoder");
-    const rows = (await res.json()) as { display_name: string; lat: string; lon: string }[];
-    if (rows.length) return rows.map((r) => ({ label: r.display_name, lat: Number(r.lat), lng: Number(r.lon) }));
-  }
-  return [];
+    return res.json();
+  };
 }
 
 /** Peta untuk menandai satu titik. `radiiKm` digambar sebagai lingkaran zona di sekitar `center`. */
@@ -58,7 +57,7 @@ export function LocationPicker({ value, onChange, center, radiiKm = [], query }:
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m);
       for (const km of radiiKm) L.circle([center.lat, center.lng], { radius: km * 1000, color: "#1f5c4a", weight: 1, fillOpacity: 0.04, interactive: false }).addTo(m);
       if (radiiKm.length) L.circleMarker([center.lat, center.lng], { radius: 6, color: "#1f5c4a", fillOpacity: 1 }).bindTooltip("Gudang Panderman").addTo(m);
-      m.on("click", (e) => change.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
+      m.on("click", (e) => { setMessage(undefined); change.current({ lat: e.latlng.lat, lng: e.latlng.lng }); });
       map.current = { L, map: m };
       setReady(true);
     });
@@ -84,9 +83,10 @@ export function LocationPicker({ value, onChange, center, radiiKm = [], query }:
     if (!m.map.getBounds().contains([value.lat, value.lng])) m.map.setView([value.lat, value.lng], 14);
   }, [ready, value]);
 
+  const show = (p: GeoPoint) => map.current?.map.setView([p.lat, p.lng], 15);
   const choose = (p: GeoPoint) => {
     onChange({ lat: p.lat, lng: p.lng });
-    map.current?.map.setView([p.lat, p.lng], 15);
+    show(p);
   };
 
   async function search() {
@@ -95,12 +95,19 @@ export function LocationPicker({ value, onChange, center, radiiKm = [], query }:
     setMessage(undefined);
     setPlaces([]);
     try {
-      const found = await searchAddress(query, center);
-      if (!found.length) setMessage("Alamat tidak ditemukan di peta. Ketuk peta untuk menandai lokasinya.");
-      else {
-        choose(found[0]);
-        setPlaces(found);
-      }
+      const found = await findAddress(query, center, nominatim(center));
+      if (found.kind === "tepat") {
+        choose(found.places[0]);
+        setPlaces(found.places);
+      } else if (found.kind === "pilihan") {
+        setPlaces(found.places);
+        if (found.area) show(found.area);
+        setMessage("Jalan ini tidak ketemu di desa yang Anda tulis. Pilih lokasi yang cocok di bawah, atau ketuk peta.");
+      } else if (found.kind === "wilayah") {
+        // Jangan pasang pin di tengah desa/kota: ongkir akan dihitung dari titik yang salah.
+        show(found.area);
+        setMessage(`Jalan ini belum ada di peta. Peta diarahkan ke ${found.area.label.split(",")[0]}, ketuk lokasi acara yang tepat.`);
+      } else setMessage("Alamat tidak ditemukan di peta. Ketuk peta untuk menandai lokasinya.");
     } catch {
       setMessage("Pencarian alamat sedang bermasalah. Ketuk peta untuk menandai lokasinya.");
     }
@@ -126,9 +133,9 @@ export function LocationPicker({ value, onChange, center, radiiKm = [], query }:
         <Button type="button" variant="ghost" onClick={locate} disabled={!!busy}>{busy === "gps" ? <Loader2 className="animate-spin" /> : <CrosshairIcon />} Pakai lokasi saya</Button>
       </div>
       {message && <p className="text-sm text-red-700 dark:text-red-400" role="alert">{message}</p>}
-      {places.length > 1 && (
+      {(places.length > 1 || (places.length > 0 && message)) && (
         <ul className="divide-y rounded-2xl border text-sm">
-          {places.map((p) => <li key={`${p.lat},${p.lng}`}><button type="button" className="w-full px-3 py-2 text-left hover:bg-muted/60" onClick={() => choose(p)}>{p.label}</button></li>)}
+          {places.map((p) => <li key={`${p.lat},${p.lng}`}><button type="button" className="w-full px-3 py-2 text-left hover:bg-muted/60" onClick={() => { choose(p); setMessage(undefined); }}>{p.label}</button></li>)}
         </ul>
       )}
       <div ref={box} className="isolate h-72 w-full overflow-hidden rounded-2xl border bg-muted" aria-label="Peta lokasi" />
