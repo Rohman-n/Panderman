@@ -54,12 +54,12 @@ async function Content({ params }: PageProps<"/nota/[id]">) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-dashed border-foreground/25 text-left text-xs text-muted-foreground">
-              <th className="py-2 font-medium">Item</th><th className="py-2 text-right font-medium">Jml</th><th className="py-2 text-right font-medium">Harga</th><th className="py-2 text-right font-medium">Jumlah</th>
+              <th className="py-2 font-medium">Item</th><th className="py-2 text-right font-medium">Jml</th><th className="py-2 text-right font-medium">Harga / hari</th><th className="py-2 text-right font-medium">Hari</th><th className="py-2 text-right font-medium">Jumlah</th>
             </tr>
           </thead>
           <tbody className="divide-y">
             {s.lines.map((l, i) => (
-              <tr key={i}><td className="py-2.5">{l.name}</td><td className="py-2.5 text-right tabular">{l.qty}</td><td className="py-2.5 text-right tabular">{rupiah(l.price)}</td><td className="py-2.5 text-right tabular">{rupiah(l.price * l.qty)}</td></tr>
+              <tr key={i}><td className="py-2.5">{l.name}</td><td className="py-2.5 text-right tabular">{l.qty}</td><td className="py-2.5 text-right tabular">{rupiah(l.price)}</td><td className="py-2.5 text-right tabular">{s.price.days}</td><td className="py-2.5 text-right tabular">{rupiah(l.price * l.qty * s.price.days)}</td></tr>
             ))}
           </tbody>
         </table>

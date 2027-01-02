@@ -4,12 +4,16 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { readPaymentProof } from "@/lib/storage";
 
-export async function GET(_request: Request, { params }: RouteContext<"/api/admin/payments/[paymentId]/proof">) {
+export async function GET(_request: Request, { params }: RouteContext<"/api/payments/[paymentId]/proof">) {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (session?.user.role !== "admin") return new NextResponse("Tidak diizinkan.", { status: 403 });
+  if (!session) return new NextResponse("Tidak diizinkan.", { status: 403 });
 
   const { paymentId } = await params;
-  const payment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { proofUrl: true } });
+  const payment = await prisma.payment.findFirst({
+    // NFR-06: hanya pemilik pesanan dan admin.
+    where: { id: paymentId, ...(session.user.role === "admin" ? {} : { order: { userId: session.user.id } }) },
+    select: { proofUrl: true },
+  });
   if (!payment?.proofUrl) return new NextResponse("Bukti pembayaran tidak ditemukan.", { status: 404 });
 
   try {

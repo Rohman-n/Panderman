@@ -86,7 +86,7 @@ export function PaymentReview({ payment }: { payment: Payment }) {
   return (
     <div className="space-y-4">
       {payment.proofUrl ? (
-        payment.proofUrl.endsWith(".pdf") ? <iframe title="Bukti pembayaran" src={payment.proofUrl} className="h-96 w-full rounded-xl border" /> :
+        payment.proofIsPdf ? <iframe title="Bukti pembayaran" src={payment.proofUrl} className="h-96 w-full rounded-xl border" /> :
           // Endpoint pratinjau memeriksa sesi admin sebelum menyajikan file.
           // eslint-disable-next-line @next/next/no-img-element
           <img src={payment.proofUrl} alt="Bukti pembayaran" className="max-h-96 w-full rounded-xl border object-contain" />
@@ -126,7 +126,7 @@ export function ReturnForm({ orderId, lines }: { orderId: string; lines: { itemI
       <ul className="divide-y text-sm">
         {lines.map((l) => (
           <li key={l.itemId} className="flex items-center gap-3 py-2.5">
-            <div className="min-w-0 flex-1"><p className="truncate">{l.name}</p><p className="text-xs text-muted-foreground">Keluar {l.qty} · harga asli {rupiah(l.replacementPrice)}</p></div>
+            <div className="min-w-0 flex-1"><p className="truncate">{l.name}</p><p className="text-xs text-muted-foreground">Keluar {l.qty} · {l.replacementPrice ? <>harga asli {rupiah(l.replacementPrice)}</> : <span className="text-red-700 dark:text-red-400">harga asli belum diisi, denda jadi Rp 0. Isi di menu Barang.</span>}</p></div>
             <span className="text-xs text-muted-foreground">Rusak/hilang</span>
             <Input inputMode="numeric" className="h-8 w-16 text-center tabular" value={damaged[l.itemId] ?? 0} onChange={(e) => setDamaged({ ...damaged, [l.itemId]: Math.min(l.qty, Number(e.target.value.replace(/\D/g, "")) || 0) })} />
           </li>

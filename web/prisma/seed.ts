@@ -13,24 +13,14 @@ const prisma = new PrismaClient({ adapter });
 
 async function main() {
   console.log("Memulai proses memasukkan data...");
-  await prisma.package.deleteMany({ where: { orderLines: { none: {} } } });
-  await prisma.item.deleteMany({ where: { slug: { notIn: items.map((item) => item.slug) }, orderLines: { none: {} }, packageItems: { none: {} }, returnDamages: { none: {} } } });
+  // Seed ikut jalan di setiap deploy (lihat script build), jadi hanya boleh menambah data yang belum ada.
+  // Data yang sudah ada tidak ditimpa supaya perubahan admin (harga, stok, tarif) tidak hilang.
 
   // 1. Memasukkan data barang
   for (const item of items) {
     await prisma.item.upsert({
       where: { slug: item.slug },
-      update: {
-        name: item.name,
-        category: item.category,
-        description: item.description,
-        spec: item.spec,
-        price: item.price,
-        unit: item.unit,
-        stock: item.stock,
-        replacementPrice: item.replacementPrice,
-        image: item.image,
-      },
+      update: {},
       create: {
         id: item.id,
         slug: item.slug,
@@ -53,7 +43,7 @@ async function main() {
   for (const zone of settings.zones) {
     await prisma.deliveryZone.upsert({
       where: { id: zone.id },
-      update: { name: zone.name, maxKm: zone.maxKm, fee: zone.fee },
+      update: {},
       create: zone,
     });
   }
@@ -63,14 +53,7 @@ async function main() {
   // 4. Memasukkan pengaturan toko dan rekening contoh jika belum ada
   await prisma.settings.upsert({
     where: { id: "main" },
-    update: {
-      dpPercent: settings.dpPercent,
-      dpDeadlineHours: settings.dpDeadlineHours,
-      extraDayRate: settings.extraDayRate,
-      minDaysBefore: settings.installWindow.minDaysBefore,
-      maxDaysBefore: settings.installWindow.maxDaysBefore,
-      pickupAddress: settings.pickupAddress,
-    },
+    update: {},
     create: {
       id: "main",
       dpPercent: settings.dpPercent,
@@ -82,17 +65,7 @@ async function main() {
     },
   });
 
-  for (const account of settings.bankAccounts) {
-    const existing = await prisma.bankAccount.findFirst({
-      where: { bank: account.bank, number: account.number },
-      select: { id: true },
-    });
-    if (existing) {
-      await prisma.bankAccount.update({ where: { id: existing.id }, data: { holder: account.holder, isActive: true } });
-    } else {
-      await prisma.bankAccount.create({ data: account });
-    }
-  }
+  if (!await prisma.bankAccount.count()) await prisma.bankAccount.createMany({ data: settings.bankAccounts });
 
   console.log(`${settings.bankAccounts.length} rekening contoh berhasil diproses.`);
 

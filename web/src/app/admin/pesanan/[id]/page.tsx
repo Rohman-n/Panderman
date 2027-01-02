@@ -3,12 +3,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeftIcon as ArrowLeft, FileTextIcon as FileText, MapPinIcon as MapPin, PhoneIcon as Phone } from "@phosphor-icons/react/ssr";
 import { CashPayment, PaymentReview, ReturnForm, ScheduleReview, StatusSelect } from "@/components/admin-order-actions";
-import { Card, CostBreakdown, ScheduleList } from "@/components/order-parts";
+import { Card, CostBreakdown, PaymentHistory, ScheduleList } from "@/components/order-parts";
 import { StatusBadge } from "@/components/shared";
 import { buttonVariants } from "@/components/ui/button";
 import { itemQuantities } from "@/lib/booking";
 import { getAllItems, getLockedInstallDates, getOrder, getPackages, getSettings } from "@/lib/data";
-import { rupiah, tanggal } from "@/lib/format";
+import { rupiah, tanggal, waNumber } from "@/lib/format";
 import { orderSummary } from "@/lib/order-utils";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +31,7 @@ async function Content({ params }: PageProps<"/admin/pesanan/[id]">) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3"><h1 className="font-display text-4xl leading-[1.05]">{order.code}</h1><StatusBadge status={order.status} /></div>
-          <p className="text-sm text-muted-foreground">Masuk {tanggal(order.createdAt.slice(0, 10))} · {order.scheme === "dp" ? `DP ${settings.dpPercent}%` : "Lunas"} · {order.method}</p>
+          <p className="text-sm text-muted-foreground">Masuk {tanggal(order.createdAt.slice(0, 10))} · {order.scheme === "dp" ? `DP ${order.dpPercentAtOrder ?? settings.dpPercent}%` : "Lunas"} · {order.method}</p>
         </div>
         {s.paid > 0 && <Link href={`/nota/${order.id}`} target="_blank" className={cn(buttonVariants({ variant: "outline" }))}><FileText /> Nota</Link>}
       </div>
@@ -56,14 +56,7 @@ async function Content({ params }: PageProps<"/admin/pesanan/[id]">) {
 
           <Card title="Riwayat pembayaran">
             {order.payments.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada pembayaran.</p> : (
-              <ul className="divide-y text-sm">
-                {order.payments.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between py-2.5">
-                    <span>{p.type.toUpperCase()} · {p.method} <span className="text-muted-foreground">· {tanggal(p.createdAt.slice(0, 10))}</span></span>
-                    <span className="flex items-center gap-3"><span className="tabular">{rupiah(p.amount)}</span><span className={cn("text-xs", p.status === "terverifikasi" ? "text-emerald-700 dark:text-emerald-400" : p.status === "ditolak" ? "text-red-700 dark:text-red-400" : "text-violet-700 dark:text-violet-300")}>{p.status}</span></span>
-                  </li>
-                ))}
-              </ul>
+              <PaymentHistory payments={order.payments} />
             )}
             {s.outstanding > 0 && order.status !== "menunggu_jadwal" && order.method === "tunai" && (
               <div className="mt-4 space-y-2 border-t pt-4"><p className="text-sm text-muted-foreground">Terima pembayaran tunai</p><CashPayment orderId={order.id} outstanding={s.outstanding} /></div>
@@ -76,8 +69,8 @@ async function Content({ params }: PageProps<"/admin/pesanan/[id]">) {
           <Card title="Penyewa">
             <div className="space-y-3 text-sm">
               <p className="font-medium">{order.customer.name}</p>
-              <a href={`https://wa.me/62${order.customer.phone.slice(1)}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-primary hover:underline"><Phone className="size-4" />{order.customer.phone}</a>
-              {order.address && <p className="flex gap-2"><MapPin className="size-4 shrink-0 text-muted-foreground" /><span>{order.address.text}{order.address.note && <span className="block text-muted-foreground">{order.address.note}</span>}<span className="block text-muted-foreground">{s.zone?.name}</span></span></p>}
+              <a href={`https://wa.me/${waNumber(order.customer.phone)}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-primary hover:underline"><Phone className="size-4" />{order.customer.phone}</a>
+              {order.address && <p className="flex gap-2"><MapPin className="size-4 shrink-0 text-muted-foreground" /><span>{order.address.text}{order.address.note && <span className="block text-muted-foreground">{order.address.note}</span>}<span className="block text-muted-foreground">{s.zone?.name}{order.address.distanceKm !== undefined && ` · ${order.address.distanceKm.toLocaleString("id-ID")} km`}</span>{order.address.location && <a className="text-primary hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${order.address.location.lat},${order.address.location.lng}`}>Buka titik di Google Maps</a>}</span></p>}
             </div>
           </Card>
           <Card title="Jadwal"><ScheduleList order={order} /></Card>

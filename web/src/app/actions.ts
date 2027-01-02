@@ -2,13 +2,14 @@
 
 import { randomInt } from "node:crypto";
 import { headers } from "next/headers";
-import { addDays, todayISO } from "@/lib/dates";
-import { toDate } from "@/lib/dates";
+import { addDays, countDays, toDate, todayISO, toISO } from "@/lib/dates";
 import { rentalWindow } from "@/lib/booking";
+import { distanceKm, zoneForDistance } from "@/lib/distance";
+import { expireUnpaidOrders } from "@/lib/expire-orders";
 import { getAvailability, getSettings } from "@/lib/data";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import type { ISODate, Settings } from "@/lib/types";
+import type { GeoPoint, ISODate, Settings } from "@/lib/types";
 import { z } from "zod";
 import { calculateOrderPrice, calculatePenalty, calculatePrice } from "@/lib/pricing";
 import { saveItemImage, savePaymentProof } from "@/lib/storage";
@@ -25,6 +26,7 @@ async function emailNota(orderId: string) {
 
 /** Sisa stok tiap barang selama rentang keluar gudang. */
 export async function checkAvailability(from: ISODate, to: ISODate) {
+  await expireUnpaidOrders();
   return getAvailability(from, to);
 }
 
@@ -35,7 +37,7 @@ export type SubmitOrderInput = {
   installDate?: ISODate;
   customerPhone: string;
   prasmanan?: { mode: "antar" | "ambil"; pickupDate?: ISODate; returnDate?: ISODate };
-  address?: { text: string; note: string; zoneId: string };
+  address?: { text: string; note: string; location: GeoPoint };
   scheme: "dp" | "lunas";
   method: "transfer" | "tunai";
 };
@@ -63,7 +65,7 @@ const submitOrderSchema = z.object({
   address: z.object({
     text: z.string().trim().min(10, "Isi alamat lokasi acara dengan lengkap.").max(500, "Alamat terlalu panjang."),
     note: z.string().trim().max(500, "Catatan alamat terlalu panjang."),
-    zoneId: z.string().trim().min(1, "Pilih zona pengiriman.").max(100),
+    location: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }, "Tandai titik lokasi acara di peta."),
   }).optional(),
   scheme: z.enum(["dp", "lunas"]),
   method: z.enum(["transfer", "tunai"]),
@@ -154,6 +156,19 @@ export async function uploadPaymentProof(orderId: string, form: FormData) {
   if (!(file instanceof File)) return { ok: false as const, error: "Pilih file bukti pembayaran terlebih dahulu." };
   if (!["image/jpeg", "image/png", "application/pdf"].includes(file.type)) return { ok: false as const, error: "Bukti pembayaran harus JPG, PNG, atau PDF." };
   if (!file.size || file.size > 2 * 1024 * 1024) return { ok: false as const, error: "Ukuran bukti pembayaran maksimal 2 MB." };
+  await expireUnpaidOrders();
+  const owned = await prisma.order.findFirst({ where: { id: orderId, userId: session.user.id }, select: { status: true } });
+  if (!owned) return { ok: false as const, error: "Pesanan tidak ditemukan." };
+  if (owned.status === "dibatalkan") return { ok: false as const, error: "Pesanan ini sudah dibatalkan, misalnya karena lewat batas waktu bayar. Silakan buat pesanan baru." };
+
+  // File diunggah sebelum transaksi supaya koneksi lambat tidak membuat transaksi database kedaluwarsa.
+  let proofUrl: string;
+  try {
+    proofUrl = await savePaymentProof(file);
+  } catch (error) {
+    console.error("Gagal menyimpan file bukti pembayaran:", error);
+    return { ok: false as const, error: "File bukti gagal diunggah. Pastikan isinya benar-benar JPG, PNG, atau PDF, lalu coba lagi." };
+  }
 
   try {
     return await prisma.$transaction(async (tx) => {
@@ -181,12 +196,12 @@ export async function uploadPaymentProof(orderId: string, form: FormData) {
             ? "pelunasan"
             : "lunas";
       const amount = type === "dp" ? Math.min(outstanding, totals.dp) : outstanding;
-      const proofUrl = await savePaymentProof(file);
       await tx.payment.create({ data: { orderId, type, method: "transfer", amount, proofUrl } });
       await tx.order.update({ where: { id: orderId }, data: { status: "menunggu_verifikasi" } });
       return { ok: true as const };
     });
   } catch (error) {
+    if (!(error instanceof OrderSubmissionError)) console.error("Gagal mencatat bukti pembayaran:", error);
     return { ok: false as const, error: error instanceof OrderSubmissionError ? error.message : "Bukti pembayaran gagal disimpan." };
   }
 }
@@ -231,6 +246,10 @@ export async function respondProposal(orderId: string, accept: boolean) {
     if (!order || !proposal) return { ok: false as const, error: "Tidak ada usulan jadwal yang menunggu respons." };
     if (accept && !isInstallDateAllowed(order.eventStart, proposal.installDate, scheduleSettings!)) return { ok: false as const, error: "Tanggal usulan berada di luar rentang pemasangan yang diizinkan." };
     if (accept && await hasInstallConflict(tx, proposal.installDate, order.id)) return { ok: false as const, error: "Tanggal usulan sudah bentrok dengan pemasangan lain." };
+    if (accept) {
+      const short = await installStockShortage(tx, order.id, toISO(proposal.installDate));
+      if (short) return { ok: false as const, error: `Stok ${short} tidak cukup bila dipasang tanggal itu. Hubungi admin untuk tanggal lain.` };
+    }
 
     await tx.scheduleProposal.update({
       where: { id: proposal.id },
@@ -269,6 +288,29 @@ async function hasInstallConflict(tx: Parameters<Parameters<typeof prisma.$trans
     select: { id: true },
   });
   return Boolean(conflict);
+}
+
+/** NFR-11: pemasangan yang dimajukan menambah hari barang keluar, jadi stok di hari tambahan itu dicek ulang. */
+async function installStockShortage(tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0], orderId: string, installDate: ISODate) {
+  const order = await tx.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { lines: { include: { item: true, package: { include: { contents: { include: { item: true } } } } } } },
+  });
+  const current = rentalWindow({
+    eventStart: toISO(order.eventStart),
+    installDate: order.installDate ? toISO(order.installDate) : undefined,
+    teardownDate: toISO(order.teardownDate),
+    prasmanan: order.prasmananMode ? { mode: order.prasmananMode, pickupDate: order.prasmananPickupDate ? toISO(order.prasmananPickupDate) : undefined } : undefined,
+  });
+  if (installDate >= current.from) return undefined;
+  const demand = new Map<string, { name: string; qty: number }>();
+  const add = (item: { id: string; name: string }, qty: number) => demand.set(item.id, { name: item.name, qty: (demand.get(item.id)?.qty ?? 0) + qty });
+  for (const line of order.lines) {
+    if (line.item) add(line.item, line.qty);
+    for (const content of line.package?.contents ?? []) add(content.item, content.qty * line.qty);
+  }
+  const available = await getAvailability(installDate, addDays(current.from, -1));
+  return [...demand].find(([id, d]) => (available[id] ?? 0) < d.qty)?.[1].name;
 }
 
 async function acquireScheduleLock(tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) {
@@ -313,6 +355,8 @@ export async function proposeSchedule(orderId: string, input: { installDate: ISO
       const installDate = new Date(`${parsed.data.installDate}T00:00:00.000Z`);
       if (!isInstallDateAllowed(order.eventStart, installDate, settings)) throw new OrderSubmissionError("Tanggal usulan berada di luar rentang pemasangan yang diizinkan.");
       if (await hasInstallConflict(tx, installDate, order.id)) throw new OrderSubmissionError("Tanggal pemasangan bentrok dengan pesanan lain.");
+      const short = await installStockShortage(tx, order.id, parsed.data.installDate);
+      if (short) throw new OrderSubmissionError(`Stok ${short} tidak cukup bila dipasang tanggal itu.`);
       await tx.scheduleProposal.updateMany({ where: { orderId, status: "menunggu" }, data: { status: "ditolak" } });
       await tx.scheduleProposal.create({ data: { orderId, installDate, extraDays: parsed.data.extraDays, note: parsed.data.note } });
       return order;
@@ -468,6 +512,8 @@ const settingsFormSchema = z.object({
   minDaysBefore: z.number().int().min(0).max(30),
   maxDaysBefore: z.number().int().min(1).max(60),
   pickupAddress: z.string().trim().min(5).max(500),
+  storeLat: z.number().min(-90).max(90),
+  storeLng: z.number().min(-180).max(180),
   zones: z.array(z.object({
     id: z.string().trim().min(1).max(100),
     name: z.string().trim().min(1).max(100),
@@ -516,6 +562,8 @@ export async function saveSettings(form: FormData) {
     minDaysBefore: Number(form.get("minDaysBefore")),
     maxDaysBefore: Number(form.get("maxDaysBefore")),
     pickupAddress: form.get("pickupAddress"),
+    storeLat: Number(form.get("storeLat") || NaN),
+    storeLng: Number(form.get("storeLng") || NaN),
     zones,
     bankAccounts,
   });
@@ -534,6 +582,8 @@ export async function saveSettings(form: FormData) {
           minDaysBefore: value.minDaysBefore,
           maxDaysBefore: value.maxDaysBefore,
           pickupAddress: value.pickupAddress,
+          storeLat: value.storeLat,
+          storeLng: value.storeLng,
         },
         update: {
           dpPercent: value.dpPercent,
@@ -542,6 +592,8 @@ export async function saveSettings(form: FormData) {
           minDaysBefore: value.minDaysBefore,
           maxDaysBefore: value.maxDaysBefore,
           pickupAddress: value.pickupAddress,
+          storeLat: value.storeLat,
+          storeLng: value.storeLng,
         },
       });
 
@@ -760,6 +812,7 @@ export async function submitOrder(input: SubmitOrderInput) {
   if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Data checkout tidak valid." };
   const validated = parsed.data;
   const priceSettings = await getSettings();
+  await expireUnpaidOrders();
   if (validated.eventStart < todayISO()) return { ok: false as const, error: "Tanggal acara tidak boleh berada di masa lalu." };
   if (validated.installDate && !isInstallDateAllowed(validated.eventStart, validated.installDate, priceSettings)) {
     return { ok: false as const, error: "Tanggal pemasangan harus berada dalam rentang yang diizinkan sebelum acara." };
@@ -816,7 +869,7 @@ export async function submitOrder(input: SubmitOrderInput) {
       if (!hasPrasmanan && validated.prasmanan) throw new OrderSubmissionError("Data prasmanan tidak cocok dengan barang yang dipesan.");
       if (validated.prasmanan?.mode === "antar") requiresDelivery = true;
       const deliveryAddress = requiresDelivery ? validated.address : undefined;
-      if (requiresDelivery && !deliveryAddress) throw new OrderSubmissionError("Alamat dan zona pengiriman wajib diisi untuk barang yang perlu diantar.");
+      if (requiresDelivery && !deliveryAddress) throw new OrderSubmissionError("Alamat dan titik lokasi acara wajib diisi untuk barang yang perlu diantar.");
 
       // NFR-12: satu pemasangan tenda per tanggal, dicek ulang di server (bukan hanya disembunyikan di kalender).
       if (validated.installDate) {
@@ -856,10 +909,14 @@ export async function submitOrder(input: SubmitOrderInput) {
       }
 
       let deliveryZoneId: string | undefined;
+      let deliveryDistance: number | undefined;
       let deliveryZone: { id: string; name: string; maxKm: number; fee: number } | undefined;
       if (deliveryAddress) {
-        deliveryZone = await tx.deliveryZone.findUnique({ where: { id: deliveryAddress.zoneId }, select: { id: true, name: true, maxKm: true, fee: true } }) ?? undefined;
-        if (!deliveryZone) throw new OrderSubmissionError("Zona pengiriman belum tersedia. Jalankan seed data zona terlebih dahulu.");
+        // FR-21: zona ditentukan server dari jarak titik acara ke gudang, bukan dari pilihan user.
+        deliveryDistance = distanceKm(priceSettings.storeLocation, deliveryAddress.location);
+        const zones = await tx.deliveryZone.findMany({ select: { id: true, name: true, maxKm: true, fee: true } });
+        deliveryZone = zoneForDistance(zones, deliveryDistance);
+        if (!deliveryZone) throw new OrderSubmissionError(`Lokasi acara berjarak ${deliveryDistance.toLocaleString("id-ID")} km, di luar jangkauan pengiriman kami. Hubungi admin lewat WhatsApp.`);
         deliveryZoneId = deliveryZone.id;
       }
 
@@ -867,6 +924,7 @@ export async function submitOrder(input: SubmitOrderInput) {
         lines: orderLines,
         needsDelivery: requiresDelivery,
         zoneId: deliveryZoneId,
+        days: countDays(validated.eventStart, validated.eventEnd),
         extraDays: 0,
       }, { ...priceSettings, zones: deliveryZone ? [deliveryZone] : [] });
 
@@ -889,6 +947,10 @@ export async function submitOrder(input: SubmitOrderInput) {
           addressText: deliveryAddress?.text,
           addressNote: deliveryAddress?.note,
           deliveryZoneId,
+          deliveryLat: deliveryAddress?.location.lat,
+          deliveryLng: deliveryAddress?.location.lng,
+          deliveryDistanceKm: deliveryDistance,
+          rentalDays: price.days,
           deliveryFeeAtOrder: price.deliveryFee,
           extraDayRateAtOrder: priceSettings.extraDayRate,
           dpPercentAtOrder: priceSettings.dpPercent,
@@ -904,7 +966,7 @@ export async function submitOrder(input: SubmitOrderInput) {
       });
 
       return { ...order, price };
-    });
+    }, { maxWait: 10_000, timeout: 20_000 }); // default 5 detik terlalu pendek untuk keranjang besar ke database jarak jauh
 
     await sendOrderNotification(session.user.email, result.code, "Pesanan Panderman diterima", "Pesanan Anda berhasil diajukan dan tercatat. Admin akan meninjau jadwal pemasangan bila diperlukan.");
     return {

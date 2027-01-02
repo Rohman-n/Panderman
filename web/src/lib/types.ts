@@ -14,7 +14,7 @@ export type Item = {
   category: Category;
   description: string;
   spec: string; // ukuran / kapasitas
-  price: number; // per acara
+  price: number; // per hari
   unit: PriceUnit;
   stock: number;
   replacementPrice: number; // dasar denda (FR-40)
@@ -32,6 +32,8 @@ export type Package = {
   image?: string | null;
 };
 
+export type GeoPoint = { lat: number; lng: number };
+
 export type DeliveryZone = { id: string; name: string; maxKm: number; fee: number };
 
 export type Settings = {
@@ -42,6 +44,7 @@ export type Settings = {
   zones: DeliveryZone[];
   bankAccounts: { bank: string; number: string; holder: string }[];
   pickupAddress: string;
+  storeLocation: GeoPoint; // titik gudang, pusat radius zona ongkir
 };
 
 export type OrderStatus =
@@ -69,6 +72,7 @@ export type Payment = {
   status: "menunggu" | "terverifikasi" | "ditolak";
   createdAt: string;
   proofUrl?: string;
+  proofIsPdf?: boolean;
 };
 
 export type ScheduleProposal = {
@@ -90,7 +94,8 @@ export type Order = {
   installDate?: ISODate; // hanya jika ada tenda
   teardownDate: ISODate; // H+1
   prasmanan?: { mode: PrasmananMode; pickupDate?: ISODate; returnDate?: ISODate };
-  address?: { text: string; note: string; zoneId: string };
+  address?: { text: string; note: string; zoneId: string; location?: GeoPoint; distanceKm?: number };
+  rentalDays?: number; // kosong = 1 (pesanan lama)
   extraDays: number;
   deliveryFeeAtOrder?: number | null;
   extraDayRateAtOrder?: number | null;

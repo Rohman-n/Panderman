@@ -11,12 +11,15 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { LocationPicker } from "@/components/location-picker";
+import { PaymentUpload } from "@/components/order-actions";
 import { rentalWindow } from "@/lib/booking";
 import { resolveCart } from "@/lib/cart-utils";
-import { addDays, todayISO, toLocalDate } from "@/lib/dates";
+import { addDays, countDays, todayISO, toLocalDate } from "@/lib/dates";
+import { distanceKm, zoneForDistance } from "@/lib/distance";
 import { rupiah, tanggal, tanggalPendek } from "@/lib/format";
 import { calculatePrice } from "@/lib/pricing";
-import type { ISODate, Item, Package, PaymentMethod, PaymentScheme, PrasmananMode, Settings } from "@/lib/types";
+import type { GeoPoint, ISODate, Item, Package, PaymentMethod, PaymentScheme, PrasmananMode, Settings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type StepId = "jadwal" | "alamat" | "kontak" | "bayar";
@@ -50,7 +53,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
   const [pickupDate, setPickupDate] = useState<ISODate>();
   const [returnDate, setReturnDate] = useState<ISODate>();
   const [customerPhone, setCustomerPhone] = useState("");
-  const [address, setAddress] = useState({ text: "", note: "", zoneId: "" });
+  const [address, setAddress] = useState<{ text: string; note: string; location?: GeoPoint }>({ text: "", note: "" });
   const [scheme, setScheme] = useState<PaymentScheme>("dp");
   const [method, setMethod] = useState<PaymentMethod>("transfer");
   const [agree, setAgree] = useState(false);
@@ -65,8 +68,13 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
 
   const eventStart = cart.eventStart;
   const eventEnd = cart.eventEnd ?? eventStart;
-  const price = calculatePrice({ lines, needsDelivery, zoneId: address.zoneId, extraDays: 0 }, settings);
+  const days = eventStart ? countDays(eventStart, eventEnd) : 1;
+  const distance = address.location && distanceKm(settings.storeLocation, address.location);
+  const zone = distance === undefined ? undefined : zoneForDistance(settings.zones, distance);
+  const price = calculatePrice({ lines, needsDelivery, zoneId: zone?.id, days, extraDays: 0 }, settings);
 
+  // Keranjang sudah kosong setelah sukses, jadi jangan pakai hasTent di sini.
+  const needsApproval = Boolean(installDate);
   if (done)
     return (
       <div className="mx-auto max-w-lg space-y-6 py-10 text-center">
@@ -74,13 +82,21 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
         <div className="space-y-2">
           <h1 className="font-display text-4xl leading-[1.05]">Pesanan diajukan</h1>
           <p className="text-muted-foreground">
-            Nomor pesanan <b className="text-foreground">{done.code}</b>. {hasTent ? "Admin akan meninjau tanggal pemasangan dan mengabari Anda lewat WhatsApp." : "Silakan lakukan pembayaran dari halaman pesanan."}
+            Nomor pesanan <b className="text-foreground">{done.code}</b>. {needsApproval ? "Admin akan meninjau tanggal pemasangan dan mengabari Anda lewat WhatsApp." : method === "transfer" ? "Transfer lalu unggah buktinya di bawah ini, atau nanti lewat halaman Pesanan saya." : "Siapkan pembayaran tunai saat pemasangan/pengambilan."}
           </p>
           <p className="text-sm text-muted-foreground">
             Total pesanan: <b className="text-foreground tabular">{rupiah(done.price.total)}</b>
             {scheme === "dp" && <> · DP {settings.dpPercent}%: <b className="text-foreground tabular">{rupiah(done.price.dp)}</b></>}
           </p>
         </div>
+        {method === "transfer" && (needsApproval ? (
+          <p className="rounded-2xl bg-secondary p-4 text-left text-sm text-muted-foreground">Bukti pembayaran bisa diunggah di halaman pesanan setelah admin menyetujui jadwal pemasangan.</p>
+        ) : (
+          <div className="rounded-[1.75rem] bg-card p-5 text-left ring-1 ring-foreground/[0.06]">
+            <h2 className="mb-4 font-display text-2xl">Unggah bukti pembayaran</h2>
+            <PaymentUpload orderId={done.orderId} amount={scheme === "dp" ? done.price.dp : done.price.total} settings={settings} />
+          </div>
+        ))}
         <div className="flex justify-center gap-3">
           <Link href={`/pesanan/${done.orderId}`} className={cn(buttonVariants({ size: "lg" }), "px-5")}>Lihat pesanan</Link>
           <Link href="/" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "px-5")}>Ke beranda</Link>
@@ -103,6 +119,8 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
 
   function validate(): string | undefined {
     if (step === "jadwal") {
+      if (hasTent && windowTo < todayISO()) return `Tenda harus dipasang paling lambat H-${settings.installWindow.minDaysBefore}, jadi acara ini terlalu dekat. Pilih tanggal acara lain.`;
+      if (hasTent && installDate && (installDate < windowFrom || installDate > windowTo)) return "Tanggal pemasangan tidak cocok lagi dengan tanggal acara. Pilih ulang.";
       if (hasTent && !installDate) return "Pilih tanggal pemasangan tenda.";
       if (hasPrasmanan && prasMode === "ambil") {
         if (!pickupDate || !returnDate) return "Pilih tanggal ambil dan kembali alat prasmanan.";
@@ -112,7 +130,8 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
     }
     if (step === "alamat") {
       if (address.text.trim().length < 10) return "Isi alamat lokasi acara dengan lengkap.";
-      if (!address.zoneId) return "Pilih zona lokasi acara.";
+      if (!address.location) return "Tandai titik lokasi acara di peta supaya ongkir bisa dihitung.";
+      if (!zone) return `Lokasi berjarak ${distance?.toLocaleString("id-ID")} km, di luar jangkauan pengiriman kami. Hubungi admin lewat WhatsApp.`;
     }
     if (step === "kontak" && customerPhone.trim().length < 8) return "Masukkan nomor WhatsApp yang bisa dihubungi.";
     if (step === "bayar" && !agree) return "Centang persetujuan ketentuan sewa.";
@@ -143,10 +162,10 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
           lines: cart.lines,
           eventStart: eventStart!,
           eventEnd: eventEnd!,
-          installDate,
+          installDate: hasTent ? installDate : undefined,
           customerPhone,
           prasmanan: hasPrasmanan ? { mode: prasMode, pickupDate, returnDate } : undefined,
-          address: needsDelivery ? address : undefined,
+          address: needsDelivery && address.location ? { text: address.text, note: address.note, location: address.location } : undefined,
           scheme,
           method,
         });
@@ -216,7 +235,7 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
                 <div className="space-y-3">
                   <Label>Alat prasmanan</Label>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Option name="pras" value="antar" checked={prasMode === "antar"} onChange={(v) => setPrasMode(v as PrasmananMode)} icon={Truck} title="Diantar" desc={hasOther ? "Sekalian dengan barang lain" : "Ongkir sesuai zona"} />
+                    <Option name="pras" value="antar" checked={prasMode === "antar"} onChange={(v) => setPrasMode(v as PrasmananMode)} icon={Truck} title="Diantar" desc={hasOther ? "Sekalian dengan barang lain" : "Ongkir sesuai jarak"} />
                     <Option name="pras" value="ambil" checked={prasMode === "ambil"} onChange={(v) => setPrasMode(v as PrasmananMode)} icon={Store} title="Ambil sendiri" desc={settings.pickupAddress} />
                   </div>
                   {prasMode === "ambil" && (
@@ -241,13 +260,14 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
                 <Input id="note" value={address.note} onChange={(e) => setAddress({ ...address, note: e.target.value })} placeholder="Akses jalan, jenis lahan (tanah, paving, rumput)…" className="h-11" />
               </div>
               <div className="space-y-3">
-                <Label>Zona jarak dari gudang kami</Label>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {settings.zones.map((z) => (
-                    <Option key={z.id} name="zone" value={z.id} checked={address.zoneId === z.id} onChange={(v) => setAddress({ ...address, zoneId: v })} title={z.name} desc={`Ongkir & pasang ${rupiah(z.fee)}`} />
-                  ))}
-                </div>
-                <p className="text-xs text-muted-foreground">Ragu zona Anda? Pilih perkiraan terdekat, admin akan mengoreksi saat meninjau.</p>
+                <Label>Titik lokasi acara</Label>
+                <LocationPicker value={address.location} onChange={(location) => { setError(undefined); setAddress((a) => ({ ...a, location })); }} center={settings.storeLocation} radiiKm={settings.zones.map((z) => z.maxKm)} query={address.text} />
+                {distance !== undefined && (
+                  <div className="flex items-center justify-between gap-4 rounded-2xl bg-secondary p-4 text-sm" aria-live="polite">
+                    <span><b className="font-medium">{distance.toLocaleString("id-ID")} km</b> dari gudang kami<span className="block text-xs text-muted-foreground">{zone ? zone.name : "Di luar jangkauan pengiriman"}</span></span>
+                    {zone && <span className="font-medium tabular">{rupiah(zone.fee)}</span>}
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -286,7 +306,9 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
                 <p className="font-medium">Yang terjadi berikutnya</p>
                 <ol className="mt-2 list-decimal space-y-1 pl-4 text-muted-foreground">
                   {hasTent && <li>Admin meninjau tanggal pemasangan {installDate && tanggalPendek(installDate)}.</li>}
-                  <li>Setelah jadwal disetujui, bayar {scheme === "dp" ? "DP" : "lunas"} dalam {settings.dpDeadlineHours} jam agar pesanan tidak batal otomatis.</li>
+                  {method === "transfer"
+                    ? <li>{hasTent ? "Setelah jadwal disetujui, transfer" : "Transfer"} {scheme === "dp" ? "DP" : "lunas"} dan unggah buktinya dalam {settings.dpDeadlineHours} jam agar pesanan tidak batal otomatis.</li>
+                    : <li>Siapkan uang tunai saat pemasangan atau pengambilan.</li>}
                   <li>Nota {scheme === "dp" ? "DP" : "lunas"} terbit setelah pembayaran diverifikasi.</li>
                 </ol>
               </div>
@@ -320,14 +342,14 @@ export function CheckoutFlow({ items, packages, settings, lockedDates }: { items
           {lines.map((l) => (
             <li key={l.kind + l.id} className="flex items-center gap-3 text-sm">
               <ItemImage category={l.category} image={l.image} sizes="80px" alt="" className="size-10 shrink-0 rounded-lg" iconSize={18} />
-              <span className="min-w-0 flex-1 truncate">{l.qty}× {l.name}</span>
-              <span className="tabular">{rupiah(l.price * l.qty)}</span>
+              <span className="min-w-0 flex-1"><span className="block truncate">{l.qty}× {l.name}</span>{days > 1 && <span className="block text-xs text-muted-foreground">{rupiah(l.price * l.qty)} × {days} hari</span>}</span>
+              <span className="tabular">{rupiah(l.price * l.qty * days)}</span>
             </li>
           ))}
         </ul>
         <dl className="space-y-2.5 border-t border-foreground/10 pt-5 text-sm">
-          <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular">{rupiah(price.subtotal)}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">Ongkir & pasang</dt><dd className="tabular">{!needsDelivery ? "Ambil sendiri" : address.zoneId ? rupiah(price.deliveryFee) : "Pilih zona"}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal ({days} hari)</dt><dd className="tabular">{rupiah(price.subtotal)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Ongkir & pasang</dt><dd className="tabular">{!needsDelivery ? "Ambil sendiri" : zone ? rupiah(price.deliveryFee) : "Tandai lokasi"}</dd></div>
           {price.extraDaysFee > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Tambahan hari</dt><dd className="tabular">{rupiah(price.extraDaysFee)}</dd></div>}
           <div className="flex items-baseline justify-between border-t border-dashed border-foreground/25 pt-4"><dt className="font-medium">Total</dt><dd className="font-display text-3xl tabular">{rupiah(price.total)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">DP {settings.dpPercent}%</dt><dd className="tabular">{rupiah(price.dp)}</dd></div>

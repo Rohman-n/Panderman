@@ -32,6 +32,7 @@ export function ProposalActions({ orderId }: { orderId: string }) {
 }
 
 export function PaymentUpload({ orderId, amount, settings }: { orderId: string; amount: number; settings: Settings }) {
+  const router = useRouter();
   const [file, setFile] = useState<File>();
   const [pending, start] = useTransition();
   const [sent, setSent] = useState(false);
@@ -43,7 +44,7 @@ export function PaymentUpload({ orderId, amount, settings }: { orderId: string; 
     setFile(f);
   };
 
-  if (sent) return <p className="rounded-xl bg-violet-50 p-4 text-sm text-violet-800">Bukti bayar terkirim. Admin akan memverifikasi, biasanya kurang dari 1 jam di jam kerja.</p>;
+  if (sent) return <p className="rounded-xl bg-violet-50 p-4 text-sm text-violet-800 dark:bg-violet-400/15 dark:text-violet-200">Bukti bayar terkirim. Admin akan memverifikasi, biasanya kurang dari 1 jam di jam kerja.</p>;
 
   return (
     <div className="space-y-4">
@@ -85,6 +86,7 @@ export function PaymentUpload({ orderId, amount, settings }: { orderId: string; 
             }
             toast.success("Bukti pembayaran terkirim.");
             setSent(true);
+            router.refresh();
           })
         }
       >
