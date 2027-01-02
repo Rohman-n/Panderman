@@ -54,11 +54,13 @@ function ActiveNav() {
 
 function MobileMenu({
   isLoggedIn,
+  isAdmin,
   userLabel,
   onSignOut,
   signingOut,
 }: {
   isLoggedIn: boolean;
+  isAdmin: boolean;
   userLabel: string;
   onSignOut: () => void;
   signingOut: boolean;
@@ -85,7 +87,7 @@ function MobileMenu({
       {open && createPortal(
         <div className="fixed inset-0 z-30 flex flex-col justify-between bg-background px-6 pt-28 pb-10 backdrop-blur-2xl md:hidden">
           <nav className="flex flex-col">
-            {[...NAV, ...(!isLoggedIn ? [{ href: "/masuk", label: "Masuk" }] : [])].map((n, i) => {
+            {[...NAV, ...(isAdmin ? [{ href: "/admin", label: "Panel admin" }] : []), ...(!isLoggedIn ? [{ href: "/masuk", label: "Masuk" }] : [])].map((n, i) => {
               const className = "rise border-b border-foreground/10 py-4 font-display text-4xl";
               const style = { "--i": i } as React.CSSProperties;
               return n.href === "/#cara-pesan" ? (
@@ -102,7 +104,7 @@ function MobileMenu({
                   setOpen(false);
                   onSignOut();
                 }}
-                style={{ "--i": NAV.length } as React.CSSProperties}
+                style={{ "--i": NAV.length + (isAdmin ? 1 : 0) } as React.CSSProperties}
                 className="rise border-b border-foreground/10 py-4 text-left font-display text-4xl disabled:opacity-60"
               >
                 {signingOut ? "Keluar..." : `Keluar (${userLabel})`}
@@ -122,6 +124,7 @@ export function SiteHeader() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const [signingOut, startSignOut] = useTransition();
+  const isAdmin = session?.user.role === "admin";
   const userLabel = session?.user.name || session?.user.email || "Akun";
 
   function signOut() {
@@ -151,11 +154,11 @@ export function SiteHeader() {
           {!isPending && (session ? (
             <>
               <Link
-                href="/pesanan"
+                href={isAdmin ? "/admin" : "/pesanan"}
                 title={session.user.email}
                 className={cn(buttonVariants({ variant: "outline" }), "hidden max-w-44 truncate sm:inline-flex")}
               >
-                {userLabel}
+                {isAdmin ? "Panel admin" : userLabel}
               </Link>
               <button
                 type="button"
@@ -171,6 +174,7 @@ export function SiteHeader() {
           ))}
           <MobileMenu
             isLoggedIn={Boolean(session)}
+            isAdmin={isAdmin}
             userLabel={userLabel}
             onSignOut={signOut}
             signingOut={signingOut}

@@ -3,6 +3,7 @@ import { prisma } from "../src/lib/prisma";
 
 async function main() {
   const result = await prisma.user.updateMany({
+    where: { role: "admin" },
     data: {
       twoFactorEnabled: true,
     },

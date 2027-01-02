@@ -1,6 +1,7 @@
 import { createAuthClient } from "better-auth/react";
-import { emailOTPClient } from "better-auth/client/plugins";
+import { inferAdditionalFields, twoFactorClient } from "better-auth/client/plugins";
+import type { auth } from "@/lib/auth";
 
 export const authClient = createAuthClient({
-  plugins: [emailOTPClient()],
+  plugins: [inferAdditionalFields<typeof auth>(), twoFactorClient()],
 });
