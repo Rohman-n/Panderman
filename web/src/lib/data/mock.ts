@@ -113,8 +113,8 @@ export const settings: Settings = {
     { bank: "DANA", number: "081234567890", holder: "Panderman Tenda" },
   ],
   pickupAddress: "Jl. Gondorejo No. 1443, Oro-Oro Ombo, Batu",
-  // Titik tengah Desa Oro-Oro Ombo (OpenStreetMap). Titik persisnya diatur admin di Tarif & ketentuan.
-  storeLocation: { lat: -7.8940468, lng: 112.5291987 },
+  // Gudang (Panderman Terop di Google Maps). Dipakai selama admin belum mengatur titiknya di Tarif & ketentuan.
+  storeLocation: { lat: -7.891935, lng: 112.543476 },
 };
 
 export const currentUserId = "u1";
