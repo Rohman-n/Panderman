@@ -44,12 +44,18 @@ export const auth = betterAuth({
   disabledPaths: ["/sign-in/email-otp"],
 
   hooks: {
-    // FR-03: OTP wajib untuk semua admin, termasuk yang dijadikan admin langsung lewat database.
+    // FR-03: OTP tiap login hanya untuk admin. Penanda 2FA disamakan dengan peran sebelum password diperiksa,
+    // karena akun lama bisa masih menyala walau pelanggan, dan admin yang diangkat lewat database bisa masih mati.
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/sign-in/email" || typeof ctx.body?.email !== "string") return;
+      const email = ctx.body.email.toLowerCase();
       await prisma.user.updateMany({
-        where: { email: ctx.body.email.toLowerCase(), role: "admin", twoFactorEnabled: false },
+        where: { email, role: "admin", twoFactorEnabled: false },
         data: { twoFactorEnabled: true },
+      });
+      await prisma.user.updateMany({
+        where: { email, role: { not: "admin" }, twoFactorEnabled: true },
+        data: { twoFactorEnabled: false },
       });
     }),
   },
