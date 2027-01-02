@@ -10,7 +10,7 @@ import { DateRangeField } from "@/components/date-field";
 import { ItemImage } from "@/components/shared";
 import { buttonVariants } from "@/components/ui/button";
 import { resolveCart } from "@/lib/cart-utils";
-import { addDays } from "@/lib/dates";
+import { addDays, countDays } from "@/lib/dates";
 import { rupiah } from "@/lib/format";
 import type { Item, Package } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,8 @@ import { cn } from "@/lib/utils";
 export function CartView({ items, packages }: { items: Item[]; packages: Package[] }) {
   const cart = useCart();
   const lines = resolveCart(cart.lines, items, packages);
-  const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  const days = cart.eventStart ? countDays(cart.eventStart, cart.eventEnd) : 1;
+  const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0) * days;
   const [fetched, setStock] = useState<Record<string, number>>();
   const stock = cart.eventStart ? fetched : undefined;
 
@@ -67,9 +68,9 @@ export function CartView({ items, packages }: { items: Item[]; packages: Package
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <Link href={l.slug} className="font-medium hover:underline">{l.name}</Link>
-                      <p className="text-xs text-muted-foreground">{l.kind === "package" ? "Paket" : "Satuan"} · {l.spec} · {rupiah(l.price)}</p>
+                      <p className="text-xs text-muted-foreground">{l.kind === "package" ? "Paket" : "Satuan"} · {l.spec} · {rupiah(l.price)} / hari</p>
                     </div>
-                    <p className="shrink-0 font-semibold tabular">{rupiah(l.price * l.qty)}</p>
+                    <p className="shrink-0 font-semibold tabular">{rupiah(l.price * l.qty * days)}</p>
                   </div>
                   <div className="flex items-center justify-between">
                     <QtyStepper value={l.qty} onChange={(n) => cart.setQty(l.kind, l.id, n)} />
@@ -89,9 +90,9 @@ export function CartView({ items, packages }: { items: Item[]; packages: Package
 
       <aside className="ticket-edge h-fit space-y-5 rounded-[1.75rem] bg-card p-6 shadow-[0_24px_48px_-30px_color-mix(in_oklch,var(--pine)_45%,transparent)] ring-1 ring-foreground/[0.06] [--cut:62%] lg:sticky lg:top-24">
         <p className="font-display text-2xl">Ringkasan</p>
-        <div className="flex justify-between text-sm"><span className="text-muted-foreground">Subtotal ({lines.length} item)</span><span className="tabular">{rupiah(subtotal)}</span></div>
+        <div className="flex justify-between text-sm"><span className="text-muted-foreground">Subtotal ({lines.length} item × {days} hari)</span><span className="tabular">{rupiah(subtotal)}</span></div>
         <p className="flex gap-2 rounded-2xl bg-secondary p-3.5 text-xs text-muted-foreground">
-          <Info className="size-4 shrink-0" /> Ongkir & pasang dihitung dari zona lokasi acara di langkah berikutnya.
+          <Info className="size-4 shrink-0" /> Ongkir & pasang dihitung otomatis dari jarak lokasi acara di langkah berikutnya.
         </p>
         <Link
           href="/checkout"

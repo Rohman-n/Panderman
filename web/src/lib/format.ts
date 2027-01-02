@@ -8,6 +8,12 @@ const dateShort = new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "num
 export const tanggal = (d: ISODate) => dateFmt.format(new Date(d + "T00:00:00Z"));
 export const tanggalPendek = (d: ISODate) => dateShort.format(new Date(d + "T00:00:00Z"));
 
+/** Nomor HP Indonesia (08…, 62…, +62…) ke format wa.me. */
+export const waNumber = (phone: string) => {
+  const digits = phone.replace(/\D/g, "");
+  return digits.startsWith("62") ? digits : `62${digits.replace(/^0/, "")}`;
+};
+
 export const CATEGORY_LABEL: Record<Category, string> = {
   tenda: "Tenda",
   kursi: "Kursi",

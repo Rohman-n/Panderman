@@ -27,7 +27,7 @@ async function Content({ params, searchParams }: PageProps<"/barang/[slug]">) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-10 pb-24 sm:px-6 lg:pb-0">
-      <MobileBookBar price={rupiah(item.price)} unit={UNIT_LABEL[item.unit]} />
+      <MobileBookBar price={rupiah(item.price)} unit={`${UNIT_LABEL[item.unit]} / hari`} />
       <nav className="mb-8 flex items-center gap-2 text-sm text-muted-foreground">
         <Link href="/katalog" className="hover:text-foreground">Katalog</Link>
         <span aria-hidden>/</span>
@@ -42,7 +42,7 @@ async function Content({ params, searchParams }: PageProps<"/barang/[slug]">) {
             <h1 className="font-display text-5xl leading-[1.02] sm:text-6xl">{item.name}</h1>
             <p className="max-w-[52ch] text-lg text-muted-foreground">{item.description}</p>
             <p className="text-2xl font-medium tabular">
-              {rupiah(item.price)} <span className="text-base font-normal text-muted-foreground">/ {UNIT_LABEL[item.unit]} per acara</span>
+              {rupiah(item.price)} <span className="text-base font-normal text-muted-foreground">/ {UNIT_LABEL[item.unit]} per hari</span>
             </p>
           </div>
 
@@ -63,7 +63,7 @@ async function Content({ params, searchParams }: PageProps<"/barang/[slug]">) {
           <ul className="space-y-4 text-sm">
             <li className="flex gap-3">
               {selfPickup ? <StorefrontIcon size={20} className="shrink-0 text-primary" /> : <TruckIcon size={20} className="shrink-0 text-primary" />}
-              <span>{selfPickup ? <>Bisa <b className="font-medium">diantar</b> atau <b className="font-medium">diambil sendiri</b> di {settings.pickupAddress}.</> : <>Diantar dan dipasang tim kami. Ongkir sesuai zona, mulai {rupiah(settings.zones[0].fee)}.</>}</span>
+              <span>{selfPickup ? <>Bisa <b className="font-medium">diantar</b> atau <b className="font-medium">diambil sendiri</b> di {settings.pickupAddress}.</> : <>Diantar dan dipasang tim kami. Ongkir otomatis sesuai jarak, mulai {rupiah(settings.zones[0].fee)}.</>}</span>
             </li>
             <li className="flex gap-3"><ShieldCheckIcon size={20} className="shrink-0 text-primary" /><span>DP menjadi bagian pembayaran sewa sekaligus jaminan pesanan. Denda kerusakan atau kehilangan dihitung sesuai harga barang.</span></li>
           </ul>

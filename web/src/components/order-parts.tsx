@@ -2,7 +2,7 @@ import { CheckIcon as Check } from "@phosphor-icons/react/ssr";
 import { ItemImage } from "@/components/shared";
 import { rupiah, tanggal } from "@/lib/format";
 import type { orderSummary } from "@/lib/order-utils";
-import type { Order } from "@/lib/types";
+import type { Order, Payment } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const FLOW: { status: Order["status"][]; label: string }[] = [
@@ -51,6 +51,19 @@ export function ScheduleList({ order }: { order: Order }) {
   );
 }
 
+export function PaymentHistory({ payments }: { payments: Payment[] }) {
+  return (
+    <ul className="divide-y text-sm">
+      {payments.map((p) => (
+        <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
+          <span>{p.type.toUpperCase()} · {p.method} <span className="text-muted-foreground">· {tanggal(p.createdAt.slice(0, 10))}</span>{p.proofUrl && <a href={p.proofUrl} target="_blank" rel="noreferrer" className="block text-xs text-primary hover:underline">Lihat bukti</a>}</span>
+          <span className="flex items-center gap-3"><span className="tabular">{rupiah(p.amount)}</span><span className={cn("text-xs", p.status === "terverifikasi" ? "text-emerald-700 dark:text-emerald-400" : p.status === "ditolak" ? "text-red-700 dark:text-red-400" : "text-violet-700 dark:text-violet-300")}>{p.status}</span></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function CostBreakdown({ s }: { s: ReturnType<typeof orderSummary> }) {
   return (
     <div className="space-y-4">
@@ -58,13 +71,13 @@ export function CostBreakdown({ s }: { s: ReturnType<typeof orderSummary> }) {
         {s.lines.map((l, i) => (
           <li key={i} className="flex items-center gap-3 text-sm">
             <ItemImage category={l.category} image={l.image} sizes="64px" alt="" className="size-10 shrink-0 rounded-lg" iconSize={18} />
-            <span className="min-w-0 flex-1">{l.qty}× {l.name}</span>
-            <span className="tabular">{rupiah(l.price * l.qty)}</span>
+            <span className="min-w-0 flex-1">{l.qty}× {l.name}{s.price.days > 1 && <span className="block text-xs text-muted-foreground">{rupiah(l.price * l.qty)} × {s.price.days} hari</span>}</span>
+            <span className="tabular">{rupiah(l.price * l.qty * s.price.days)}</span>
           </li>
         ))}
       </ul>
       <dl className="space-y-2 border-t pt-4 text-sm">
-        <Row k="Subtotal" v={rupiah(s.price.subtotal)} />
+        <Row k={`Subtotal (${s.price.days} hari)`} v={rupiah(s.price.subtotal)} />
         <Row k={`Ongkir & pasang${s.zone ? ` (${s.zone.name.split(" (")[0]})` : ""}`} v={s.zone ? rupiah(s.price.deliveryFee) : "Ambil sendiri"} />
         {s.price.extraDaysFee > 0 && <Row k="Tambahan hari sewa" v={rupiah(s.price.extraDaysFee)} />}
         {s.penalty > 0 && <Row k="Denda kerusakan" v={rupiah(s.penalty)} className="text-red-700 dark:text-red-400" />}

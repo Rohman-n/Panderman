@@ -298,7 +298,7 @@ export function ResetPasswordForm() {
 
 /** Kirim user ke halaman setelah login setelah kredensial berhasil diverifikasi. */
 async function signInAndGo(router: ReturnType<typeof useRouter>, email: string, password: string, next?: string) {
-  const { error } = await authClient.signIn.email({ email, password, callbackURL: next ?? "/" });
+  const { error } = await authClient.signIn.email({ email, password });
   if (error) return error;
   router.replace(next ?? await getPostLoginPath());
   router.refresh();

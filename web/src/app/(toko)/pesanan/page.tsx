@@ -45,7 +45,7 @@ async function PesananContent() {
         <ul className="space-y-3">
           {orders.map((o) => {
             const s = orderSummary(o, items, packages, settings);
-            const action = o.proposal?.status === "menunggu" ? "Admin mengusulkan jadwal lain" : o.status === "menunggu_pembayaran" ? "Segera bayar DP" : s.penalty && s.outstanding ? "Ada tagihan denda" : undefined;
+            const action = o.proposal?.status === "menunggu" ? "Admin mengusulkan jadwal lain" : o.status === "menunggu_pembayaran" ? o.method === "tunai" ? "Siapkan pembayaran tunai" : `Bayar ${o.scheme === "dp" ? "DP" : "lunas"} & unggah bukti` : s.penalty && s.outstanding ? "Ada tagihan denda" : undefined;
             return (
               <li key={o.id}>
                 <Link href={`/pesanan/${o.id}`} className="group flex items-center gap-4 rounded-[1.75rem] bg-card ring-1 ring-foreground/[0.06] p-4 transition hover:shadow-sm sm:p-5">

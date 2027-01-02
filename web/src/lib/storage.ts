@@ -18,12 +18,12 @@ const PRIVATE_PAYMENT_TYPES: Record<string, string> = {
 type BlobAccess = "public" | "private";
 
 async function hasValidFileSignature(file: File) {
-  const header = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   if (file.type === "image/jpeg") return header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
   if (file.type === "image/png") return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, index) => header[index] === byte);
   if (file.type === "image/webp") {
-    const signature = new TextDecoder().decode(header);
-    return signature.startsWith("RIFF") && signature.slice(8, 12) === "WEBP";
+    const ascii = (from: number, to: number) => String.fromCharCode(...header.slice(from, to));
+    return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
   }
   if (file.type === "application/pdf") return new TextDecoder().decode(header.slice(0, 5)) === "%PDF-";
   return false;
@@ -56,7 +56,7 @@ async function readPrivateBlob(key: string) {
 }
 
 function safePrivateKey(key: string, folder: "payment-proofs") {
-  return new RegExp(`^(?:${folder}/)?[a-f0-9-]{36}\.(?:jpg|png|pdf)$`).test(key);
+  return new RegExp(`^(?:${folder}/)?[a-f0-9-]{36}\\.(?:jpg|png|pdf)$`).test(key);
 }
 
 export async function saveItemImage(file: File) {

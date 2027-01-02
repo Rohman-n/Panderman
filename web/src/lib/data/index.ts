@@ -120,6 +120,7 @@ export async function getSettings() {
       maxDaysBefore: store?.maxDaysBefore ?? settings.installWindow.maxDaysBefore,
     },
     pickupAddress: store?.pickupAddress || settings.pickupAddress,
+    storeLocation: store?.storeLat != null && store.storeLng != null ? { lat: store.storeLat, lng: store.storeLng } : settings.storeLocation,
     zones: zones.length ? zones : settings.zones,
     bankAccounts: bankAccounts.length ? bankAccounts.map(({ bank, number, holder }) => ({ bank, number, holder })) : settings.bankAccounts,
   };
@@ -239,7 +240,7 @@ function toAppOrderLines(lines: StoredOrderLine[]): Order["lines"] {
   return mapped;
 }
 
-function toAppOrder(row: DbOrder, includePrivateProofs = false): Order {
+function toAppOrder(row: DbOrder): Order {
   const proposal = row.proposals[0];
   return {
     id: row.id,
@@ -268,8 +269,11 @@ function toAppOrder(row: DbOrder, includePrivateProofs = false): Order {
         text: row.addressText,
         note: row.addressNote ?? "",
         zoneId: row.deliveryZoneId ?? "",
+        ...(row.deliveryLat != null && row.deliveryLng != null ? { location: { lat: row.deliveryLat, lng: row.deliveryLng } } : {}),
+        ...(row.deliveryDistanceKm != null ? { distanceKm: row.deliveryDistanceKm } : {}),
       },
     } : {}),
+    rentalDays: row.rentalDays,
     extraDays: row.extraDays,
     deliveryFeeAtOrder: row.deliveryFeeAtOrder,
     extraDayRateAtOrder: row.extraDayRateAtOrder,
@@ -291,7 +295,7 @@ function toAppOrder(row: DbOrder, includePrivateProofs = false): Order {
       amount: payment.amount,
       status: payment.status,
       createdAt: payment.createdAt.toISOString(),
-      ...(includePrivateProofs && payment.proofUrl ? { proofUrl: `/api/admin/payments/${payment.id}/proof` } : {}),
+      ...(payment.proofUrl ? { proofUrl: `/api/payments/${payment.id}/proof`, proofIsPdf: payment.proofUrl.endsWith(".pdf") } : {}),
     })),
     ...(row.returnRecord ? {
       penalty: {
@@ -325,7 +329,7 @@ export async function getOrders() {
     include: ORDER_INCLUDE,
     orderBy: { createdAt: "desc" },
   });
-  return rows.map((row) => toAppOrder(row, true));
+  return rows.map((row) => toAppOrder(row));
 }
 
 export async function getOrder(id: string) {
@@ -338,6 +342,6 @@ export async function getOrder(id: string) {
     where: { id, ...(!isAdmin ? { userId: session.user.id } : {}) },
     include: ORDER_INCLUDE,
   });
-  if (row) return toAppOrder(row, isAdmin);
+  if (row) return toAppOrder(row);
   return undefined;
 }

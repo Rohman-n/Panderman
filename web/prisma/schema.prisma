@@ -233,7 +233,11 @@ model Order {
   addressText String?
   addressNote String?
   deliveryZoneId String?
+  deliveryLat        Float?
+  deliveryLng        Float?
+  deliveryDistanceKm Float?
 
+  rentalDays Int         @default(1) // jumlah hari acara yang ditagih saat pesanan dibuat
   extraDays Int          @default(0)
   deliveryFeeAtOrder Int?
   extraDayRateAtOrder Int?
@@ -377,6 +381,8 @@ model Settings {
   minDaysBefore     Int      @default(1)
   maxDaysBefore     Int      @default(5)
   pickupAddress     String   @default("")
+  storeLat          Float?
+  storeLng          Float?
   updatedAt         DateTime @updatedAt
 }
 

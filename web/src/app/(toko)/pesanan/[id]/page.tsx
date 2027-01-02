@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeftIcon as ArrowLeft, CalendarDotsIcon as CalendarClock, FileTextIcon as FileText, MapPinIcon as MapPin } from "@phosphor-icons/react/ssr";
 import { CancelOrder, PaymentUpload, ProposalActions } from "@/components/order-actions";
-import { Card, CostBreakdown, ScheduleList, StatusTimeline } from "@/components/order-parts";
+import { Card, CostBreakdown, PaymentHistory, ScheduleList, StatusTimeline } from "@/components/order-parts";
 import { StatusBadge } from "@/components/shared";
 import { PageSkeleton } from "@/components/skeletons";
 import { buttonVariants } from "@/components/ui/button";
@@ -21,6 +21,7 @@ async function Content({ params }: PageProps<"/pesanan/[id]">) {
   const canPay = order.status === "menunggu_pembayaran" || (order.status === "dp_terverifikasi" && s.outstanding > 0) || (order.status === "selesai" && s.outstanding > 0);
   const payAmount = order.status === "menunggu_pembayaran" && order.scheme === "dp" ? s.price.dp : s.outstanding;
   const hasNota = s.paid > 0;
+  const lastPayment = order.payments.at(-1);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
@@ -32,7 +33,7 @@ async function Content({ params }: PageProps<"/pesanan/[id]">) {
             <h1 className="font-display text-4xl leading-[1.05] sm:text-3xl">{order.code}</h1>
             <StatusBadge status={order.status} />
           </div>
-          <p className="text-sm text-muted-foreground">Dipesan {tanggal(order.createdAt.slice(0, 10))} · {order.scheme === "dp" ? `DP ${settings.dpPercent}%` : "Lunas"} via {order.method}</p>
+          <p className="text-sm text-muted-foreground">Dipesan {tanggal(order.createdAt.slice(0, 10))} · {order.scheme === "dp" ? `DP ${order.dpPercentAtOrder ?? settings.dpPercent}%` : "Lunas"} via {order.method}</p>
         </div>
         {hasNota && (
           <Link href={`/nota/${order.id}`} target="_blank" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "px-4")}>
@@ -56,7 +57,7 @@ async function Content({ params }: PageProps<"/pesanan/[id]">) {
                   </div>
                   <dl className="grid grid-cols-2 gap-3 text-sm">
                     <div className="rounded-lg bg-background p-3"><dt className="text-xs text-muted-foreground">Pemasangan baru</dt><dd className="font-medium">{tanggal(p.installDate)}</dd></div>
-                    <div className="rounded-lg bg-background p-3"><dt className="text-xs text-muted-foreground">Tambahan biaya</dt><dd className="font-medium tabular">{p.extraDays} hari · {rupiah(p.extraDays * settings.extraDayRate)}</dd></div>
+                    <div className="rounded-lg bg-background p-3"><dt className="text-xs text-muted-foreground">Tambahan biaya</dt><dd className="font-medium tabular">{p.extraDays} hari · {rupiah(p.extraDays * (order.extraDayRateAtOrder ?? settings.extraDayRate))}</dd></div>
                   </dl>
                   <ProposalActions orderId={order.id} />
                 </div>
@@ -65,11 +66,15 @@ async function Content({ params }: PageProps<"/pesanan/[id]">) {
           )}
 
           {order.status === "menunggu_jadwal" && !p && (
-            <Card><p className="text-sm text-muted-foreground">Admin sedang meninjau tanggal pemasangan. Anda akan dikabari lewat WhatsApp, lalu bisa membayar {order.scheme === "dp" ? "DP" : "lunas"} dalam {settings.dpDeadlineHours} jam.</p></Card>
+            <Card><p className="text-sm text-muted-foreground">Admin sedang meninjau tanggal pemasangan. Anda akan dikabari lewat WhatsApp, lalu {order.method === "transfer" ? <>bisa membayar {order.scheme === "dp" ? "DP" : "lunas"} dan <b className="text-foreground">mengunggah bukti pembayaran di halaman ini</b> dalam {settings.dpDeadlineHours} jam.</> : "pembayaran tunai diterima saat pemasangan."}</p></Card>
+          )}
+
+          {lastPayment?.status === "ditolak" && (
+            <p className="rounded-2xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300" role="alert">Bukti pembayaran terakhir ditolak admin. Pastikan nominal dan gambarnya jelas, lalu unggah ulang.</p>
           )}
 
           {canPay && (
-            <Card title={order.status === "menunggu_pembayaran" ? `Bayar ${order.scheme === "dp" ? "DP" : "lunas"}` : "Pelunasan"}>
+            <Card title={order.status === "menunggu_pembayaran" ? `Bayar ${order.scheme === "dp" ? "DP" : "lunas"}${order.method === "transfer" ? " & unggah bukti" : ""}` : "Pelunasan"}>
               {order.method === "tunai" ? (
                 <p className="text-sm text-muted-foreground">Siapkan <b className="text-foreground tabular">{rupiah(payAmount)}</b> tunai saat pemasangan/pengambilan.</p>
               ) : (
@@ -81,6 +86,8 @@ async function Content({ params }: PageProps<"/pesanan/[id]">) {
           {s.pendingPayment && (
             <Card><p className="text-sm">Bukti bayar <b className="tabular">{rupiah(s.pendingPayment.amount)}</b> sedang diverifikasi admin.</p></Card>
           )}
+
+          {order.payments.length > 0 && <Card title="Riwayat pembayaran"><PaymentHistory payments={order.payments} /></Card>}
 
           <Card title="Jadwal"><ScheduleList order={order} /></Card>
 

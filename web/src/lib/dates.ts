@@ -16,6 +16,9 @@ export function eachDay(from: ISODate, to: ISODate): ISODate[] {
   return out;
 }
 
+/** Jumlah hari acara, hari pertama dan terakhir ikut dihitung: 1–3 = 3 hari. */
+export const countDays = (from: ISODate, to: ISODate = from) => Math.max(1, Math.round((toDate(to).getTime() - toDate(from).getTime()) / 86_400_000) + 1);
+
 export const todayISO = (): ISODate => {
   // Gunakan WIB secara eksplisit agar hasilnya konsisten di lokal dan server UTC.
   const parts = new Intl.DateTimeFormat("en", {

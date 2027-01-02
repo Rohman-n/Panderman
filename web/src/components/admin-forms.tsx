@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { SpinnerGapIcon as Loader2, PencilSimpleIcon as Pencil, PlusIcon as Plus, TrashSimpleIcon as Trash } from "@phosphor-icons/react/ssr";
 import { toast } from "sonner";
 import { deleteCatalogEntry, saveItem, saveSettings } from "@/app/actions";
+import { LocationPicker } from "@/components/location-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -64,7 +65,7 @@ export function ItemDialog({ item }: { item?: Item }) {
               {Object.entries(UNIT_LABEL).map(([k, v]) => <option key={k} value={k}>per {v}</option>)}
             </select>
           </F>
-          <F label="Harga sewa / acara (Rp)"><Input name="price" type="number" min={0} defaultValue={item?.price} required /></F>
+          <F label="Harga sewa / hari (Rp)"><Input name="price" type="number" min={0} defaultValue={item?.price} required /></F>
           <F label="Jumlah stok"><Input name="stock" type="number" min={0} defaultValue={item?.stock} required /></F>
           <F label="Harga barang asli (Rp)"><Input name="replacementPrice" type="number" min={0} defaultValue={item?.replacementPrice} required /></F>
           <F label="Spesifikasi"><Input name="spec" defaultValue={item?.spec} placeholder="5×5 m · ±40 tamu" /></F>
@@ -161,6 +162,8 @@ export function PackageDialog({ items, pkg }: { items: Item[]; pkg?: Package }) 
 export function SettingsForm({ settings }: { settings: Settings }) {
   const [zones, setZones] = useState(settings.zones);
   const [banks, setBanks] = useState(settings.bankAccounts);
+  const [store, setStore] = useState(settings.storeLocation);
+  const [pickupAddress, setPickupAddress] = useState(settings.pickupAddress);
   const { pending, onSubmit } = useSave(saveSettings, "Pengaturan disimpan");
 
   return (
@@ -180,7 +183,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
       <section className="space-y-4 rounded-[1.75rem] bg-card ring-1 ring-foreground/[0.06] p-5">
         <div className="flex items-center justify-between">
           <h2 className="font-medium">Ongkir & pasang per zona</h2>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setZones([...zones, { id: `z${zones.length + 1}`, name: `Zona ${zones.length + 1}`, maxKm: 0, fee: 0 }])}><Plus /> Zona</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setZones([...zones, { id: crypto.randomUUID(), name: `Zona ${zones.length + 1}`, maxKm: 0, fee: 0 }])}><Plus /> Zona</Button>
         </div>
         <div className="space-y-2">
           {zones.map((z, i) => (
@@ -191,7 +194,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
               <Button type="button" variant="ghost" size="icon" onClick={() => setZones(zones.filter((_, j) => j !== i))} aria-label="Hapus zona"><Trash /></Button>
             </div>
           ))}
-          <p className="text-xs text-muted-foreground">Kolom: nama · maks km · tarif (Rp)</p>
+          <p className="text-xs text-muted-foreground">Kolom: nama · maks km · tarif (Rp). Sistem memilih zona dari jarak garis lurus titik gudang ke lokasi acara; di luar zona terjauh pesanan antar ditolak.</p>
         </div>
         <input type="hidden" name="zones" value={JSON.stringify(zones)} />
       </section>
@@ -213,8 +216,12 @@ export function SettingsForm({ settings }: { settings: Settings }) {
       </section>
 
       <section className="space-y-4 rounded-[1.75rem] bg-card ring-1 ring-foreground/[0.06] p-5">
-        <h2 className="font-medium">Alamat ambil sendiri</h2>
-        <Input name="pickupAddress" defaultValue={settings.pickupAddress} />
+        <h2 className="font-medium">Alamat & titik gudang</h2>
+        <Input name="pickupAddress" aria-label="Alamat gudang" value={pickupAddress} onChange={(e) => setPickupAddress(e.target.value)} />
+        <p className="text-sm text-muted-foreground">Titik ini jadi pusat hitungan ongkir. Pastikan pin tepat di gudang, lalu simpan.</p>
+        <LocationPicker value={store} onChange={setStore} center={settings.storeLocation} query={pickupAddress} />
+        <input type="hidden" name="storeLat" value={store.lat} />
+        <input type="hidden" name="storeLng" value={store.lng} />
       </section>
 
       <div className="flex justify-end"><Button type="submit" disabled={pending} className="h-10 px-6">{pending && <Loader2 className="animate-spin" />}Simpan pengaturan</Button></div>

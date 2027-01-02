@@ -39,7 +39,7 @@ export function ItemCard({ item, available, query, tall }: { item: Item; availab
         <p className="text-sm text-muted-foreground">{item.spec}</p>
         <p className="pt-1 font-medium tabular">
           {rupiah(item.price)}
-          <span className="text-sm font-normal text-muted-foreground"> / {UNIT_LABEL[item.unit]}</span>
+          <span className="text-sm font-normal text-muted-foreground"> / {UNIT_LABEL[item.unit]} / hari</span>
         </p>
       </div>
     </Link>
@@ -63,7 +63,7 @@ export function PackageCard({ pkg, available, items, query }: { pkg: Package; av
           {pkg.contents.map((c) => `${c.qty} ${items.find((i) => i.id === c.itemId)?.name}`).join(", ")}
         </p>
         <div className="mt-auto flex items-end justify-between border-t border-foreground/10 pt-4">
-          <p className="text-lg font-medium tabular">{rupiah(pkg.price)}<span className="text-sm font-normal text-muted-foreground"> / acara</span></p>
+          <p className="text-lg font-medium tabular">{rupiah(pkg.price)}<span className="text-sm font-normal text-muted-foreground"> / hari</span></p>
           <QuickAdd kind="package" id={pkg.id} name={pkg.name} disabled={available === 0} />
         </div>
       </div>
